@@ -53,7 +53,7 @@ module.exports = (ctx) => {
     ids.p11 = await po('PV', { supplier_id: BALAJI, godown_id: 2, lines: [{ sku_code: 'RM-CTN', qty: 500, rate: 22 }] });
     // goods in
     const gi = async (body) => must(await api('MU', 'POST', '/buying/goods-in', body), 'goods in');
-    ids.g16 = await gi({ po_id: ids.p41.po_id, challan_no: 'GL/INV/5521', vehicle_no: 'KA 51 AB 7720', lines: [{ sku_code: 'DF044-M100', recv: 240, cartons: 20, batch_no: 'WW2610', mfg_date: '2026-10-01' }] });
+    ids.g16 = await gi({ po_id: ids.p41.po_id, challan_no: 'GL/INV/5521', vehicle_no: 'KA 51 AB 7720', lines: [{ sku_code: 'DF044-M100', recv: 240, cartons: 20, batch_no: 'WW2610', mfg_date: ctx.asOf('2026-10-01') }] });
     ids.g17 = await gi({ po_id: ids.p42.po_id, challan_no: 'SBP/774', vehicle_no: 'TN 05 BQ 1180', lines: [{ sku_code: 'RM-FILM', recv: 100, batch_no: 'F2510' }, { sku_code: 'RM-CTN', recv: 1500, batch_no: 'C2510' }] });
     must(await api('KU', 'POST', `/buying/goods-in/${ids.g17.grn_id}/qc`, { lines: [{ acc: 100, rej: 0 }, { acc: 1500, rej: 0 }] }), 'QC g17');
     ids.g18 = await gi({ po_id: ids.p43.po_id, challan_no: 'VC/DC/3410', vehicle_no: 'TN 21 AX 4402', lines: [{ sku_code: 'RM-PR2', recv: 800, reels: 4, batch_no: 'VR1027' }, { sku_code: 'RM-CORE', recv: 1200, batch_no: 'VC1027' }] });

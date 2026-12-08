@@ -9,6 +9,12 @@ module.exports = {
     const total = (t, i) => r2(t.rows.reduce((a, r) => a + (Number(r[i]) || 0), 0));
 
     if (run('16.1')) { await fresh(); T('16.1', 'The dashboard shows real figures; each tile opens its page');
+      // early in a month the dev data may have no sale in it yet (dates move with the day, months do not): make one first
+      if (!Number((await rep('sales', 'per=month')).data.stats.sales)) {
+        const no = await packed(1, [{ sku_code: 'DF001-M100', qty: 24 }]);
+        const iv = await api('SH', 'POST', '/billing/invoices', { order_no: no });
+        say(`no sale this month yet: invoiced ${no} as ${iv.data && iv.data.invoice_no} (${iv.status})`);
+      }
       const d = (await api('SH', 'GET', '/dashboard/home')).data;
       const s = (await rep('sales', 'per=month')).data;
       const sales = d.tiles.find((x) => x.key === 'sales');
@@ -17,9 +23,9 @@ module.exports = {
 
     if (run('16.2')) { await fresh(); T('16.2', 'Sales by customer, godown and period');
       const c = (await rep('sales', 'tab=customer&per=year')).data; const g = (await rep('sales', 'tab=godown&per=year')).data;
-      const l = (await rep('sales', 'tab=customer&per=last')).data; const cu = (await rep('sales', 'tab=customer&per=custom&from=2026-10-14&to=2026-10-31')).data;
-      ok(total(c.table, 2) === r2(c.stats.sales) && total(g.table, 2) === r2(g.stats.sales) && cu.from === '2026-10-14',
-        `this year: ${c.table.rows.slice(0, 3).map((r) => `${r[0]} ${r[2]}`).join(', ')} ... total ${c.stats.sales}, margin ${c.stats.margin}; by godown ${g.table.rows.map((r) => `${r[0]} ${r[2]}`).join(', ')}; last month ${l.stats.sales}; from 2026-10-14: ${cu.stats.sales}`); }
+      const l = (await rep('sales', 'tab=customer&per=last')).data; const cu = (await rep('sales', `tab=customer&per=custom&from=${ctx.asOf('2026-10-14')}&to=${ctx.asOf('2026-10-31')}`)).data;
+      ok(total(c.table, 2) === r2(c.stats.sales) && total(g.table, 2) === r2(g.stats.sales) && cu.from === ctx.asOf('2026-10-14'),
+        `this year: ${c.table.rows.slice(0, 3).map((r) => `${r[0]} ${r[2]}`).join(', ')} ... total ${c.stats.sales}, margin ${c.stats.margin}; by godown ${g.table.rows.map((r) => `${r[0]} ${r[2]}`).join(', ')}; last month ${l.stats.sales}; from ${ctx.asOf('2026-10-14')}: ${cu.stats.sales}`); }
 
     if (run('16.3')) { await fresh(); T('16.3', 'A new invoice and a credit note change the sales');
       const no = await packed(1, [{ sku_code: 'DF001-M100', qty: 24 }]);

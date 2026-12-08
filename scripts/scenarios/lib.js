@@ -40,6 +40,52 @@ async function restore(file) {
   const drop = `SET FOREIGN_KEY_CHECKS=0;${names.map((x) => `DROP TABLE IF EXISTS \`${x}\`;`).join('')}SET FOREIGN_KEY_CHECKS=1;\n`;
   await run(exe('mysql'), [...dbArgs(), '--default-character-set=utf8mb4', DB], Buffer.concat([Buffer.from(drop), fs.readFileSync(file)]));
 }
+// The dev data is a picture of one day: DATA_AS_OF, the day every scenario last passed on it. The runner moves every date
+// in the data forward by SHIFT_DAYS (that day -> today in India), so offers, expiry dates, due dates and "this month" stand
+// where they stood then, and a scenario's own fixed dates go through ctx.asOf(). The original dump is put back at the end.
+// After the dev data is changed on purpose (new demo rows) and every scenario passes again, set DATA_AS_OF to that day.
+const DATA_AS_OF = '2026-11-14';
+const { istToday } = require(path.join(ROOT, 'src', 'shared', 'istDate'));
+const dayMs = (d) => Date.parse(`${d}T00:00:00Z`);
+const SHIFT_DAYS = process.env.SCENARIO_NO_SHIFT === 'true' ? 0 : Math.round((dayMs(istToday()) - dayMs(DATA_AS_OF)) / 864e5);
+/** a fixed 'YYYY-MM-DD' written for DATA_AS_OF, moved by SHIFT_DAYS */
+const asOf = (d) => new Date(dayMs(d) + SHIFT_DAYS * 864e5).toISOString().slice(0, 10);
+// text that carries a date the app reads back (a pending request's payload, a reminder's "already sent" key)
+const DATED_TEXT = [['approvals', 'payload'], ['approvals', 'summary'], ['notification_log', 'ref']];
+/** move every DATE / DATETIME / TIMESTAMP in the dev data (and DATED_TEXT) forward by SHIFT_DAYS days */
+async function shiftData(pool) {
+  devOnly();
+  if (SHIFT_DAYS <= 0) return { days: SHIFT_DAYS, tables: 0, columns: 0 };
+  const c = await pool.getConnection();
+  try {
+    const [cols] = await c.query(`SELECT c.table_name AS t, c.column_name AS col FROM information_schema.columns c
+        JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+       WHERE c.table_schema = DATABASE() AND c.data_type IN ('date', 'datetime', 'timestamp') AND c.generation_expression = ''
+       ORDER BY c.table_name, c.ordinal_position`);
+    const byTable = new Map();
+    for (const x of cols) { if (!byTable.has(x.t)) byTable.set(x.t, []); byTable.get(x.t).push(x.col); }
+    const n = Number(SHIFT_DAYS);
+    for (const [t, list] of byTable) {
+      // one UPDATE per table: every date column is set, so no ON UPDATE CURRENT_TIMESTAMP fires; newest first, so a
+      // UNIQUE key with a date never meets the next row's old value; far-future markers (9000+) stay as they are
+      const set = list.map((col) => `\`${col}\` = IF(\`${col}\` < '9000-01-01', \`${col}\` + INTERVAL ${n} DAY, \`${col}\`)`).join(', ');
+      await c.query(`UPDATE \`${t}\` SET ${set} ORDER BY ${list.map((col) => `\`${col}\` DESC`).join(', ')}`);
+    }
+    for (const [t, col] of DATED_TEXT) {
+      const [[tb]] = await c.query('SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [t, col]);
+      if (!tb.n) continue;
+      const [pk] = await c.query("SELECT column_name AS k FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = 'PRIMARY'", [t]);
+      if (pk.length !== 1) continue;
+      const k = pk[0].k;
+      const [rows] = await c.query(`SELECT \`${k}\` AS id, CAST(\`${col}\` AS CHAR) AS v FROM \`${t}\` WHERE \`${col}\` REGEXP '20[0-9]{2}-[01][0-9]-[0-3][0-9]'`);
+      for (const r of rows) {
+        const v = r.v.replace(/(20\d{2}-[01]\d-[0-3]\d)/g, (d) => (Number.isNaN(dayMs(d)) ? d : asOf(d)));
+        if (v !== r.v) await c.query(`UPDATE \`${t}\` SET \`${col}\` = ? WHERE \`${k}\` = ?`, [v, r.id]);
+      }
+    }
+    return { days: n, tables: byTable.size, columns: cols.length };
+  } finally { c.release(); }
+}
 const tmpFile = (name) => path.join(os.tmpdir(), `dfresh-scenarios-${process.pid}-${name}`);
 
 // v23's people as ours on the dev data (emp_id is a string, never a number)
@@ -133,7 +179,7 @@ function context(h, counts, freshFn) {
   const r2 = (n) => Math.round(Number(n) * 100) / 100;
   const T = (id, title) => { counts.test = id; console.log(`\n  ${id} ${title}`); };
   return { ...h, say, ok, q1, qa, setting, decide, decideAny, pendingOf, approveAll, order, packed, delivered, backdate, owes, shelf, r2, T, fresh: freshFn, P,
-    enc: encodeURIComponent, today: () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) };
+    enc: encodeURIComponent, today: () => istToday(), asOf, shiftDays: SHIFT_DAYS };
 }
 
-module.exports = { ROOT, P, devOnly, dump, restore, tmpFile, startApi, context };
+module.exports = { ROOT, P, devOnly, dump, restore, tmpFile, startApi, context, DATA_AS_OF, SHIFT_DAYS, asOf, shiftData };

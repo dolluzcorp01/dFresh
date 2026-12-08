@@ -205,13 +205,13 @@ module.exports = {
       const u = (await api('SH', 'POST', '/buying/scan', { code: '12345' })).data;
       const gl = (extra) => ({ po_id: p.data.po_id, challan_no: 'GL/INV/5600', lines: [{ sku_code: 'DF044-M100', recv: 3 * per, cartons: 3, ...extra }] });
       const a = await gi('SH', gl({}));
-      const b = await gi('SH', gl({ batch_no: 'WW2611', mfg_date: '2024-10-01' }));
-      const r = await gi('SH', gl({ batch_no: 'WW2611', mfg_date: '2024-12-01' }));
-      const days = Math.round((Date.parse('2026-12-01') - Date.parse(TODAY)) / 864e5);
+      const b = await gi('SH', gl({ batch_no: 'WW2611', mfg_date: ctx.asOf('2024-10-01') }));
+      const r = await gi('SH', gl({ batch_no: 'WW2611', mfg_date: ctx.asOf('2024-12-01') }));
+      const days = Math.round((Date.parse(ctx.asOf('2026-12-01')) - Date.parse(TODAY)) / 864e5);
       ok(p.status === 201 && c.found && c.kind === 'carton' && c.packs === per && n.found && !onPo.includes('DF001-M100') && !u.found && /not a known barcode/.test(u.message),
         `${p.data.po_no}: a carton scan = ${c.packs} packs (3 scans ${3 * per}; v23 24 a carton, 72); DF001-M100 found but not on the order (${onPo.join(', ')}); 12345: "${u.message}"`);
-      ok(a.status === 400 && (a.fields || {})['lines.0.batch_no'] && (a.fields || {})['lines.0.mfg_date'] && b.status === 400 && /expired on 2026-10-01/.test((b.fields || {})['lines.0.mfg_date']) && r.status === 201 && new RegExp(`expires in ${days} days`).test(r.data.message),
-        `no batch: ${js(a.fields)}; made 2024-10-01: "${(b.fields || {})['lines.0.mfg_date']}"; made 2024-12-01: "${r.data ? r.data.message : js(r.fields)}" (v23 34 days from its 28 Oct)`); }
+      ok(a.status === 400 && (a.fields || {})['lines.0.batch_no'] && (a.fields || {})['lines.0.mfg_date'] && b.status === 400 && new RegExp(`expired on ${ctx.asOf('2026-10-01')}`).test((b.fields || {})['lines.0.mfg_date']) && r.status === 201 && new RegExp(`expires in ${days} days`).test(r.data.message),
+        `no batch: ${js(a.fields)}; made ${ctx.asOf('2024-10-01')}: "${(b.fields || {})['lines.0.mfg_date']}"; made ${ctx.asOf('2024-12-01')}: "${r.data ? r.data.message : js(r.fields)}" (v23 34 days from its 28 Oct)`); }
 
     if (run('3.20')) { await start(); T('3.20', 'Goods with no purchase order wait');
       const a = await gi('SH', { supplier_id: X.BALAJI, godown_id: 1, challan_no: 'SBP/811', lines: [{ sku_code: 'RM-FILM', recv: 20, batch_no: 'F2611' }] });

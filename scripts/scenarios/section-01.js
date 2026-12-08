@@ -101,13 +101,13 @@ module.exports = {
       const typed = await api('SH', 'PUT', '/catalogue/skus/DF044-M100', { gst_rate: 5 });
       const s1 = await sku('DF044-M100');
       const tom = new Date(Date.parse(`${today()}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
-      const past = await api('SH', 'PUT', '/prices/hsn/33079090', { gst_rate: 5, effective_from: '2026-10-01' });
+      const past = await api('SH', 'PUT', '/prices/hsn/33079090', { gst_rate: 5, effective_from: ctx.asOf('2026-10-01') });
       const fut = await api('SH', 'PUT', '/prices/hsn/33079090', { gst_rate: 5, effective_from: tom });
       await rulesSigned();
       const h = (await api('SH', 'GET', '/prices/hsn')).data.codes.find((c) => c.hsn_code === '33079090');
       const s2 = await sku('DF044-M100');
       ok(s0.hsn_code === '33079090' && s0.gst_rate === 18 && s1.gst_rate === 18 && past.status === 400 && fut.status === 200 && h.next && h.next.rate === 5 && h.next.from === tom && s2.gst_rate === 18,
-        `DF044-M100: HSN ${s0.hsn_code}, GST ${s0.gst_rate}% (a typed 5% is not taken: ${typed.status}, still ${s1.gst_rate}%); 5% from 2026-10-01: ${fx(past)}; from ${tom} (v23 2026-11-01): ${fut.status} "${fut.data && fut.data.message}"; the HSN shows next ${h.next && `${h.next.rate}% from ${h.next.from}`}; today still ${s2.gst_rate}%`); }
+        `DF044-M100: HSN ${s0.hsn_code}, GST ${s0.gst_rate}% (a typed 5% is not taken: ${typed.status}, still ${s1.gst_rate}%); 5% from ${ctx.asOf('2026-10-01')}: ${fx(past)}; from ${tom} (v23 2026-11-01): ${fut.status} "${fut.data && fut.data.message}"; the HSN shows next ${h.next && `${h.next.rate}% from ${h.next.from}`}; today still ${s2.gst_rate}%`); }
 
     if (run('1.10')) { await fresh(); T('1.10', 'Discontinued: sold until empty, then archived');
       const d = await api('SH', 'POST', '/catalogue/products/DZIND-DF014/status', { to: 'discontinued' });

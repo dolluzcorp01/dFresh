@@ -33,7 +33,7 @@ module.exports = {
       const v1 = v.vehicles.find((x) => x.number === 'TN 21 BC 4417'); const v2 = v.vehicles.find((x) => x.number === 'TN 21 AK 2210'); const v3 = v.vehicles.find((x) => x.number === 'TN 22 AB 9031');
       const raja = v.drivers.find((x) => x.name === 'Raja K');
       const area = (l) => ar.find((a) => a.label === l);
-      ok(v1 && v1.fc_soon && !v1.problems.length && v2 && v2.problems.some((p) => /insurance ended 2026-10-25/.test(p)) && v3 && raja && raja.licence_until === '2027-08-31' && cs.some((c) => /Professional/.test(c.name) && Number(c.per_kg) === 42) && cs.some((c) => c.name === 'DTDC' && Number(c.per_kg) === 48)
+      ok(v1 && v1.fc_soon && !v1.problems.length && v2 && v2.problems.some((p) => new RegExp(`insurance ended ${ctx.asOf('2026-10-25')}`).test(p)) && v3 && raja && raja.licence_until === ctx.asOf('2027-08-31') && cs.some((c) => /Professional/.test(c.name) && Number(c.per_kg) === 42) && cs.some((c) => c.name === 'DTDC' && Number(c.per_kg) === 48)
         // phase 24 (one town list, field map row 75): the map town Wallajabad is a 6th area, map only (not active, no charge)
         && ar.length === 6 && area('Wallajabad') && !Number(area('Wallajabad').is_active) && Number(area('Vellore and Arakkonam').charge) === 300 && Number(area('Ambur').charge) === 250 && Number(area('Kanchipuram town').charge) === 0,
         `${v.vehicles.map((x) => `${x.number} ${x.max_kg} kg ${x.max_boxes} boxes ${x.godown || ''}${x.fc_soon ? ' fitness Soon' : ''}: ${x.problems.length ? `Cannot go out (${x.problems.join(', ')})` : 'Ready'}`).join(' | ')}; drivers ${v.drivers.map((x) => `${x.name} ${x.licence_until || '-'}`).join(', ')}; couriers ${cs.map((c) => `${c.name} ${c.per_kg}/kg min ${c.min_charge}`).join(', ')}; areas ${ar.map((a) => `${a.label} ${a.pins.join(' ')} ${a.days.join(',')} ${Number(a.charge) ? a.charge : 'free'} map ${a.show_on_map ? 'on' : 'off'}`).join(' | ')}`);
@@ -62,12 +62,12 @@ module.exports = {
         const st = await api(KU, 'POST', `/commerce/trips/${tid}/start`);
         const del = await api(KU, 'DELETE', `/commerce/trips/${tid}`);
         const after = await ord(S.o1);
-        const lic = await api(KU, 'PUT', '/fulfil/drivers/1', { name: 'Raja K', phone: '+91 90030 11111', emp_id: 'DZIND142', licence_no: 'TN2120190012345', licence_until: '2026-10-01', is_active: true });
+        const lic = await api(KU, 'PUT', '/fulfil/drivers/1', { name: 'Raja K', phone: '+91 90030 11111', emp_id: 'DZIND142', licence_no: 'TN2120190012345', licence_until: ctx.asOf('2026-10-01'), is_active: true });
         const dr = (await api(KU, 'GET', '/fulfil/vehicles')).data.drivers.find((x) => x.driver_id === 1);
         const t2 = await api(KU, 'POST', '/commerce/trips', { vehicle_id: 1, driver_id: 1, order_nos: [S.o1] });
         const s2 = t2.data && t2.data.trip_id ? await api(KU, 'POST', `/commerce/trips/${t2.data.trip_id}/start`) : t2;
-        ok(st.status >= 400 && /cannot go out: insurance ended 2026-10-25/.test(st.msg) && del.status === 200 && after.status === 'packed' && lic.status === 200 && dr.problem && /licence ended 2026-10-01/.test(dr.problem) && s2.status >= 400 && /licence/.test(s2.msg),
-          `start on the two-wheeler: "${st.msg}"; delete: ${del.status}, ${S.o1} ${after.status}; licence until 2026-10-01: ${lic.status} ${lic.msg || ''}, driver shows "${dr.name} (${dr.problem})"; start with him: ${s2.status} "${s2.msg}"`); } }
+        ok(st.status >= 400 && new RegExp(`cannot go out: insurance ended ${ctx.asOf('2026-10-25')}`).test(st.msg) && del.status === 200 && after.status === 'packed' && lic.status === 200 && dr.problem && new RegExp(`licence ended ${ctx.asOf('2026-10-01')}`).test(dr.problem) && s2.status >= 400 && /licence/.test(s2.msg),
+          `start on the two-wheeler: "${st.msg}"; delete: ${del.status}, ${S.o1} ${after.status}; licence until ${ctx.asOf('2026-10-01')}: ${lic.status} ${lic.msg || ''}, driver shows "${dr.name} (${dr.problem})"; start with him: ${s2.status} "${s2.msg}"`); } }
 
     let flow = null;
     if (run('9.5') || run('9.6') || run('9.7')) { const S = await start(); T('9.5', 'Start a trip: the orders are dispatched');

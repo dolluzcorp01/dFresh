@@ -31,7 +31,7 @@ module.exports = {
       // our DF001-M100 has a standard cost (31.02), so the hotel top slab puts it below cost plus margin: that waits; a second person signs
       for (const x of await qa("SELECT approval_id FROM approvals WHERE status = 'pending' AND kind = 'margin_floor' AND ref_type = 'price_slabs'")) await decideAny(x.approval_id);
       const b = await api('SH', 'PUT', '/prices/lists/hotel/skus/DF030-M200', { bands: [{ min: 24, price: 66 }, { min: 96, price: 63 }] });
-      const sp = await api('SH', 'POST', '/prices/specials', { customer_id: HOTEL, sku_code: 'DF007-M100', price: 60, valid_from: TODAY, valid_to: '2027-03-31', reason: 'Yearly contract, 40 cartons a month' });
+      const sp = await api('SH', 'POST', '/prices/specials', { customer_id: HOTEL, sku_code: 'DF007-M100', price: 60, valid_from: TODAY, valid_to: ctx.asOf('2027-03-31'), reason: 'Yearly contract, 40 cartons a month' });
       await api('SH', 'POST', '/commerce-settings/lists/customer_types', { type_key: 'other', label: 'Other', min_order_value: 0, default_credit_days: 0, default_credit_limit: 0, is_active: 1 });
       await pool.query("UPDATE customer_types SET list_key = NULL WHERE type_key = 'other'");
       if ([s1, s2, b, sp].some((x) => x.status >= 300)) say('sample:', [s1, s2, b, sp].map((x) => `${x.status} ${x.msg || ''}`).join(' / '));

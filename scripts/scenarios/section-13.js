@@ -36,7 +36,7 @@ module.exports = {
         `welcome10: ${c1.data && c1.data.order_no} coupon ${o1 && o1.coupon_code}, total ${o1 && o1.total}; again: "${c2.msg}"; HOTEL500 on a small order: "${c3.data && c3.data.coupon_error}"; NOPE: "${c4.data && c4.data.coupon_error}"`); }
     if (run('13.5')) { await fresh(); T('13.5', 'A new offer below cost needs two signatures');
       const empty = await api(KU, 'POST', '/commerce/offers', {});
-      const body = { name: 'Wet Wipes clearance', kind: 'slab', target: WW, min_qty: 1, min_unit: 'pack', pct: 75, valid_to: '2026-11-20' };
+      const body = { name: 'Wet Wipes clearance', kind: 'slab', target: WW, min_qty: 1, min_unit: 'pack', pct: 75, valid_to: ctx.asOf('2026-11-20') };
       const r = await api(KU, 'POST', '/commerce/offers', body);
       const ws = await qa("SELECT approval_id, kind, summary FROM approvals WHERE ref_type = 'offer' AND ref_id = ? AND status = 'pending'", [String(r.data && r.data.offer_id)]);
       const self = ws[0] && await decide(KU, ws[0].approval_id);

@@ -86,7 +86,7 @@ module.exports = (ctx) => {
     // standing orders
     const sto = async (as, b) => must(await api(as, 'POST', '/sales/standing', b), 'standing');
     const wd = new Date(`${t}T00:00:00Z`).getUTCDay() || 7;
-    const s1 = await sto('DV', { customer_id: C.hk, every: 'week', run_day: wd, starts_on: addD(t, -28), ends_on: '2027-03-31', items: [{ sku_code: 'DF007-M100', qty: 24 }, { sku_code: 'DF030-M200', qty: 12 }] });
+    const s1 = await sto('DV', { customer_id: C.hk, every: 'week', run_day: wd, starts_on: addD(t, -28), ends_on: ctx.asOf('2027-03-31'), items: [{ sku_code: 'DF007-M100', qty: 24 }, { sku_code: 'DF030-M200', qty: 12 }] });
     if (s1.standing_id) await q('UPDATE standing_orders SET next_on = ? WHERE standing_id = ?', [t, s1.standing_id]);
     const s2 = await sto('PV', { customer_id: C.pt, every: 'month', run_day: 1, starts_on: addD(t, -60), items: [{ sku_code: 'DF036-M250', qty: 20 }, { sku_code: 'DF019-R10', qty: 10 }] });
     return { C, q1: q1n.quote_no, q2: q2n.quote_no, q3: q3n.quote_no, o1: o1.order_no, o2: o2.order_no, o3: o3.order_no, s1: s1.sto_no, s1id: s1.standing_id, s2: s2.sto_no };
@@ -100,11 +100,11 @@ module.exports = (ctx) => {
       await q(`INSERT INTO role_permissions (role_id, section, can_view, can_create, can_edit, can_approve, can_cancel, can_export) VALUES (?, ?, ?, ?, ?, ?, 0, 0)
         ON DUPLICATE KEY UPDATE can_view = VALUES(can_view), can_create = VALUES(can_create), can_edit = VALUES(can_edit), can_approve = VALUES(can_approve)`, [role, sec, v, c, e, a]);
     }
-    await q("UPDATE drivers SET name = 'Raja K', emp_id = 'DZIND142', licence_no = 'TN2120190012345', licence_until = '2027-08-31' WHERE driver_id = 1");
-    await q("UPDATE drivers SET licence_no = 'TN2120170054321', licence_until = '2028-01-31' WHERE driver_id IN (2, 3)");
-    await q("UPDATE vehicles SET number = 'TN 21 BC 4417', type = 'Tata Ace', godown_id = 1, max_kg = 750, max_boxes = 60, insurance_until = '2027-03-31', fitness_until = ? WHERE vehicle_id = 1", [addD(t, 20)]);
-    await q("UPDATE vehicles SET number = 'TN 21 AK 2210', type = 'Two-wheeler', godown_id = 1, max_kg = 60, max_boxes = 4, insurance_until = '2026-10-25', fitness_until = NULL WHERE vehicle_id = 2");
-    await q("INSERT INTO vehicles (number, type, godown_id, max_kg, max_boxes, insurance_until, fitness_until, sort_order, is_active) VALUES ('TN 22 AB 9031', 'Eicher (small truck)', 2, 1000, 80, '2027-06-30', '2027-06-30', 3, 1)");
+    await q("UPDATE drivers SET name = 'Raja K', emp_id = 'DZIND142', licence_no = 'TN2120190012345', licence_until = ? WHERE driver_id = 1", [ctx.asOf('2027-08-31')]);
+    await q("UPDATE drivers SET licence_no = 'TN2120170054321', licence_until = ? WHERE driver_id IN (2, 3)", [ctx.asOf('2028-01-31')]);
+    await q("UPDATE vehicles SET number = 'TN 21 BC 4417', type = 'Tata Ace', godown_id = 1, max_kg = 750, max_boxes = 60, insurance_until = ?, fitness_until = ? WHERE vehicle_id = 1", [ctx.asOf('2027-03-31'), addD(t, 20)]);
+    await q("UPDATE vehicles SET number = 'TN 21 AK 2210', type = 'Two-wheeler', godown_id = 1, max_kg = 60, max_boxes = 4, insurance_until = ?, fitness_until = NULL WHERE vehicle_id = 2", [ctx.asOf('2026-10-25')]);
+    await q("INSERT INTO vehicles (number, type, godown_id, max_kg, max_boxes, insurance_until, fitness_until, sort_order, is_active) VALUES ('TN 22 AB 9031', 'Eicher (small truck)', 2, 1000, 80, ?, ?, 3, 1)", [ctx.asOf('2027-06-30'), ctx.asOf('2027-06-30')]);
     await q("UPDATE couriers SET name = 'Professional Couriers', phone = '+91 44 2345 6789', per_kg = 42, min_charge = 150 WHERE courier_id = 1");
     await q("INSERT INTO couriers (name, phone, tracking_url, per_kg, min_charge, sort_order, is_active) VALUES ('DTDC', '+91 80 2536 5000', 'https://www.dtdc.in/tracking?awb={awb}', 48, 150, 3, 1)");
     await q('UPDATE delivery_areas SET godown_id = 1 WHERE area_id IN (1, 3, 4)');
