@@ -32,6 +32,7 @@ const FROM_GIT = [
   'maintenance', // nginx maintenance page
   'assets/products', 'assets/banners', 'assets/logo/web', // media sources: `npm run media:sync` on the first install
   'scripts/media-sync.js', 'scripts/media-build.js',
+  'scripts/staff-import.js', 'scripts/staff-add.js', // dFresh's own staff records: copy from dAdmin once, add a person
 ];
 const BUILT = ['build', 'build-ssr'];
 
