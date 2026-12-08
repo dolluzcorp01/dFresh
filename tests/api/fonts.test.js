@@ -84,7 +84,9 @@ async function setText(key, lang, value) {
 
 before(async () => {
   await db.query('DELETE FROM admin_users WHERE emp_id = ?', [ADMIN]);
+  await db.query('DELETE FROM staff WHERE emp_id = ?', [ADMIN]);
   await db.query("INSERT INTO admin_users (emp_id, role, is_active, created_by) VALUES (?, 'admin', 1, 'fonts test')", [ADMIN]);
+  await db.query("INSERT INTO staff (emp_id, emp_first_name, emp_mail_id, source) VALUES (?, 'Test', ?, 'test') ON DUPLICATE KEY UPDATE active = 1, deleted_time = NULL", [ADMIN, `${ADMIN.toLowerCase()}@example.invalid`]);
   await db.query("DELETE FROM languages WHERE lang_code = 'zte'");
   const app = express();
   app.use(express.json());
@@ -106,6 +108,7 @@ after(async () => {
   await db.query("DELETE FROM languages WHERE lang_code = 'zte'");
   await db.query('DELETE FROM audit_log WHERE emp_id = ?', [ADMIN]);
   await db.query('DELETE FROM admin_users WHERE emp_id = ?', [ADMIN]);
+  await db.query('DELETE FROM staff WHERE emp_id = ?', [ADMIN]);
   contentCache.bust();
   fontManager.stop();
   server.close();

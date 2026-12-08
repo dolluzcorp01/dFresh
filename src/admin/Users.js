@@ -1,6 +1,6 @@
-// Admin users (spec F 11, admin): pick an active dAdmin employee (search by name or emp_id), give a role, Add; change a
+// Admin users (spec F 11, admin): pick an active staff record (search by name or emp_id), give a role, Add; change a
 // role (asked first, audited); deactivate / reactivate (asked first). The server keeps the rules: nobody can lock
-// themselves out, there is always at least one active admin, and someone inactive in dAdmin cannot sign in.
+// themselves out, there is always at least one active admin, and someone whose staff record is inactive cannot sign in.
 // emp_id is a string like DZIND148 (never a number).
 import { useEffect, useRef, useState } from 'react';
 import { api } from './adminApi';
@@ -58,9 +58,9 @@ export default function Users() {
       <h1>Admin users</h1>
       <InfoCard title="Who can use dFresh admin">
         <ul>
-          <li>People come from dAdmin: pick an active employee, give a role, Add. They sign in with their dAdmin e-mail and password.</li>
+          <li>People come from dFresh's staff records: pick an active person, give a role, Add. They sign in with their work e-mail and dFresh password.</li>
           <li>{ROLE_HELP.viewer} {ROLE_HELP.editor} {ROLE_HELP.admin}</li>
-          <li>Someone who left the company (inactive in dAdmin) cannot sign in, whatever their role here.</li>
+          <li>Someone who left the company (staff record inactive) cannot sign in, whatever their role here.</li>
         </ul>
       </InfoCard>
       <form className="a-card a-adduser" onSubmit={add}>
@@ -90,8 +90,8 @@ export default function Users() {
                         <Avatar name={u.name || u.emp_id} photo={u.photo} />
                         <span>
                           <b>{u.name || u.emp_id}</b>{self && <span className="a-muted"> (you)</span>}
-                          {u.left_company && <span className="a-warnbadge a-leftbadge" title="Inactive in dAdmin: cannot sign in">Left the company</span>}
-                          {u.not_in_dadmin && <span className="a-warnbadge a-leftbadge" title="No dAdmin employee with this emp_id">Not in dAdmin</span>}
+                          {u.left_company && <span className="a-warnbadge a-leftbadge" title="Staff record inactive: cannot sign in">Left the company</span>}
+                          {u.no_staff_record && <span className="a-warnbadge a-leftbadge" title="No staff record with this emp_id">No staff record</span>}
                           {(u.designation || u.department) && <small className="a-muted a-person-sub">{[u.designation, u.department].filter(Boolean).join(' · ')}</small>}
                         </span>
                       </span>
@@ -129,7 +129,7 @@ export default function Users() {
   );
 }
 
-// Type a name or emp_id: active dAdmin employees who are not admin users yet (photo / initials, name, emp_id, job title,
+// Type a name or emp_id: active staff records that are not admin users yet (photo / initials, name, emp_id, job title,
 // department). Keyboard: Up / Down, Enter picks, Esc closes.
 function EmployeePicker({ value, onChange }) {
   const [q, setQ] = useState('');
@@ -167,7 +167,7 @@ function EmployeePicker({ value, onChange }) {
 
   return (
     <div className="a-field a-emppick" ref={boxRef}>
-      <span id="emp-pick-l">Employee (from dAdmin)</span>
+      <span id="emp-pick-l">Employee (staff record)</span>
       {value ? (
         <div className="a-emppick-chosen">
           <Avatar name={value.name} photo={value.photo} size={28} />

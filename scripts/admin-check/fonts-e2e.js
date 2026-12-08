@@ -77,7 +77,9 @@ async function renderedWith(page, url, selector, family, limit) {
 
 async function main() {
   await db.query('DELETE FROM admin_users WHERE emp_id = ?', [ADMIN]);
+  await db.query('DELETE FROM staff WHERE emp_id = ?', [ADMIN]);
   await db.query("INSERT INTO admin_users (emp_id, role, is_active, created_by) VALUES (?, 'admin', 1, 'fonts e2e')", [ADMIN]);
+  await db.query("INSERT INTO staff (emp_id, emp_first_name, emp_mail_id, source) VALUES (?, 'Test', ?, 'test') ON DUPLICATE KEY UPDATE active = 1, deleted_time = NULL", [ADMIN, `${ADMIN.toLowerCase()}@example.invalid`]);
   await db.query("DELETE FROM languages WHERE lang_code = 'zte'");
   const [[orig]] = await db.query("SELECT value FROM ui_text WHERE text_key = 'eyebrow' AND lang_code = 'ta'");
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new' });
@@ -123,6 +125,7 @@ async function main() {
     await api('PUT', '/admin/ui-text/eyebrow/ta', { value: orig.value });
     await db.query('DELETE FROM audit_log WHERE emp_id = ?', [ADMIN]);
     await db.query('DELETE FROM admin_users WHERE emp_id = ?', [ADMIN]);
+    await db.query('DELETE FROM staff WHERE emp_id = ?', [ADMIN]);
     await db.end();
   }
   console.log(failures ? `FAILED: ${failures} check(s)` : 'PASS: fonts end to end');

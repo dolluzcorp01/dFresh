@@ -1,6 +1,6 @@
 // Sign-in code truthfulness (issueCode): the code step may only claim "we sent a code" when the mail really
 // went out. Against the LOCAL dev database with a fake transport (never SendGrid) and a fake employee id
-// ZZU-MAIL (its dadmin.login_otp row and mail_outbox rows are removed afterwards; dadmin.employee is not touched).
+// ZZU-MAIL (its login_otp row and mail_outbox rows are removed afterwards; no staff row is needed).
 require('dotenv').config({ quiet: true });
 
 if (process.env.NODE_ENV === 'production') {
@@ -14,7 +14,6 @@ const path = require('path');
 const { getDBConnection } = require('../../config/db');
 
 const db = getDBConnection(process.env.DB_NAME || 'dfresh').promise();
-const DADMIN = process.env.DADMIN_DB_NAME || 'dadmin';
 const APP = process.env.ADMIN_APP_KEY || 'dFresh';
 const EMP = { emp_id: 'ZZU-MAIL', emp_first_name: 'Test', emp_mail_id: 'zzu-mail@example.com' };
 const ENV = { NODE_ENV: process.env.NODE_ENV, MAIL_ENABLED: process.env.MAIL_ENABLED };
@@ -41,13 +40,13 @@ async function capture(fn) {
   }
 }
 
-const otpRow = async () => (await db.query(`SELECT emp_id FROM \`${DADMIN}\`.login_otp WHERE app_key = ? AND emp_id = ?`, [APP, EMP.emp_id]))[0][0];
+const otpRow = async () => (await db.query(`SELECT emp_id FROM login_otp WHERE app_key = ? AND emp_id = ?`, [APP, EMP.emp_id]))[0][0];
 const lastMail = async () => (await db.query(
   'SELECT mail_id, status, subject, html_body, text_body FROM mail_outbox WHERE to_email = ? ORDER BY mail_id DESC LIMIT 1', [EMP.emp_mail_id]
 ))[0][0];
 
 async function cleanup() {
-  await db.query(`DELETE FROM \`${DADMIN}\`.login_otp WHERE app_key = ? AND emp_id = ?`, [APP, EMP.emp_id]);
+  await db.query(`DELETE FROM login_otp WHERE app_key = ? AND emp_id = ?`, [APP, EMP.emp_id]);
   await db.query('DELETE FROM mail_outbox WHERE to_email = ?', [EMP.emp_mail_id]);
 }
 
