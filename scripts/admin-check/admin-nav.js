@@ -14,7 +14,7 @@
 // 7. Error boundary: one list answered (in the browser only) with a broken row shows "This screen could not load"
 //    inside the page, logs the error, and the sidebar keeps working.
 // Temporary admin users ZZU-NAV (admin), ZZU-NAV-E (editor), ZZU-NAV-V (viewer) get session cookies signed with
-// JWT_SECRET (no dAdmin row needed); they and their audit rows are removed at the end. Read-only otherwise.
+// JWT_SECRET (each with a temporary staff row); they and their audit rows are removed at the end. Read-only otherwise.
 // Setup like scripts/visual-check (puppeteer-core is NOT a project dependency; Chrome must be installed):
 //   npm i --prefix <scratch> puppeteer-core@24
 //   NODE_PATH=<scratch>/node_modules WEB_URL=http://localhost:3000 npm run test:admin-nav
@@ -79,6 +79,8 @@ async function main() {
   for (const [role, emp] of Object.entries(USERS)) {
     await db.query('DELETE FROM admin_users WHERE emp_id = ?', [emp]);
     await db.query("INSERT INTO admin_users (emp_id, role, is_active, created_by) VALUES (?, ?, 1, 'admin-nav check')", [emp, role]);
+    await db.query("DELETE FROM staff WHERE emp_id = ?", [emp]);
+    await db.query("INSERT INTO staff (emp_id, emp_first_name, emp_mail_id, source) VALUES (?, 'Test', ?, 'test') ON DUPLICATE KEY UPDATE active = 1, deleted_time = NULL", [emp, `${emp.toLowerCase()}@example.invalid`]);
   }
   const token = (emp) => jwt.sign({ sub: emp, app: APP, stage: 'session' }, process.env.JWT_SECRET, { expiresIn: '30m' });
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new' });
@@ -313,6 +315,7 @@ async function main() {
     const emps = Object.values(USERS);
     await db.query(`DELETE FROM audit_log WHERE emp_id IN (${emps.map(() => '?').join(', ')})`, emps);
     await db.query(`DELETE FROM admin_users WHERE emp_id IN (${emps.map(() => '?').join(', ')})`, emps);
+    await db.query(`DELETE FROM staff WHERE emp_id IN (${emps.map(() => '?').join(', ')})`, emps);
     await db.end();
   }
   process.exit(failures ? 1 : 0);

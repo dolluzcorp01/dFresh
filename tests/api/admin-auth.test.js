@@ -1,6 +1,6 @@
 // Admin API roles and sessions against the LOCAL dev database (spec F, phase 7 acceptance).
 // Run: npm run test:api   (needs a seeded DB: npm run db:reset)
-// Temporary admin_users rows ZZU-VIEW / ZZU-EDIT / ZZU-ADMIN get session cookies signed here with JWT_SECRET
+// Temporary admin_users + staff rows ZZU-VIEW / ZZU-EDIT / ZZU-ADMIN get session cookies signed here with JWT_SECRET
 // (the e-mailed code step is not part of this test); they and their audit rows are removed afterwards.
 require('dotenv').config({ quiet: true });
 
@@ -37,12 +37,15 @@ async function cleanup() {
   const ids = Object.values(USERS);
   await db.query(`DELETE FROM audit_log WHERE emp_id IN (${ids.map(() => '?').join(', ')})`, ids);
   await db.query(`DELETE FROM admin_users WHERE emp_id IN (${ids.map(() => '?').join(', ')})`, ids);
+  await db.query(`DELETE FROM staff WHERE emp_id IN (${ids.map(() => '?').join(', ')})`, ids);
 }
 
 before(async () => {
   await cleanup();
   for (const [role, id] of Object.entries(USERS)) {
     await db.query("INSERT INTO admin_users (emp_id, role, is_active, created_by) VALUES (?, ?, 1, 'test')", [id, role]);
+    // the admin has no e-mail on record (the test-mail check below needs that)
+    await db.query("INSERT INTO staff (emp_id, emp_first_name, emp_mail_id, source) VALUES (?, 'Test', ?, 'test')", [id, role === 'admin' ? '' : `${id.toLowerCase()}@example.invalid`]);
   }
   const app = express();
   app.use(express.json());
@@ -78,7 +81,7 @@ test('code step: no challenge or no live code sends the user back to sign in (re
     assert.equal(none.status, 401, `${path} without challenge`);
     assert.equal(none.json.data.restart, true);
     assert.match(none.json.message, /timed out\. Sign in again/);
-    // A valid challenge for an employee with no login_otp row (ZZU-ADMIN never got a code): read-only on dadmin.
+    // A valid challenge for an employee with no login_otp row (ZZU-ADMIN never got a code).
     const challenge = jwt.sign({ sub: USERS.admin, app: APP, stage: 'otp' }, process.env.JWT_SECRET, { expiresIn: '5m' });
     const stale = await call('POST', path, { cookie: `${COOKIE}_otp=${challenge}`, body: { code: '123456' } });
     assert.equal(stale.status, 401, `${path} without a code row`);
@@ -237,11 +240,11 @@ test('"Send test mail": through the outbox to MAIL_TEST_TO locally (admin\'s own
     assert.match(sent[0].text, /Logo used: the built-in logo/);
     assert.equal((await call('POST', '/admin/mail-logo/test-mail', { as: 'editor' })).status, 403);
 
-    // Production: the signed-in admin's own dAdmin e-mail (ZZU-ADMIN has none, so it says so).
+    // Production: the signed-in admin's own e-mail from their staff record (ZZU-ADMIN has none, so it says so).
     process.env.NODE_ENV = 'production';
     const prod = await call('POST', '/admin/mail-logo/test-mail', { as: 'admin' });
     assert.equal(prod.status, 400);
-    assert.equal(prod.json.message, 'Your dAdmin account has no e-mail address');
+    assert.equal(prod.json.message, 'Your staff record has no e-mail address');
 
     const [rows] = await db.query("SELECT purpose, status FROM mail_outbox WHERE mail_id > ? AND purpose = 'logo_test' ORDER BY mail_id", [before]);
     assert.deepEqual(rows.map((r) => r.status), ['cancelled', 'sent']);

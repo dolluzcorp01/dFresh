@@ -43,7 +43,9 @@
     "test:api": "node --test --test-concurrency=1 \"tests/api/*.test.js\"",
     "test:admin-nav": "node scripts/admin-check/admin-nav.js",
     "test:fonts-e2e": "node scripts/admin-check/fonts-e2e.js",
-    "release:pack": "node scripts/release-pack.js"
+    "release:pack": "node scripts/release-pack.js",
+    "staff:import": "node scripts/staff-import.js",
+    "staff:add": "node scripts/staff-add.js"
   },
   "eslintConfig": {
     "extends": [
