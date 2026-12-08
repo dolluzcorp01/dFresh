@@ -38,6 +38,8 @@
     "i18n:fallback": "node scripts/i18n-fallback.js",
     "test": "react-scripts test",
     "db:reset": "node scripts/db-reset.js",
+    "staff:import": "node scripts/staff-import.js",
+    "staff:add": "node scripts/staff-add.js",
     "media:sync": "node scripts/media-sync.js && npm run media:build",
     "media:build": "node scripts/media-build.js",
     "fonts:build": "node scripts/fonts-build.js",

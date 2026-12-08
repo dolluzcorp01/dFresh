@@ -369,7 +369,7 @@ CREATE TABLE IF NOT EXISTS sync_outbox (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- ADMIN (identity = dadmin.employee + shared JWT_SECRET; role lives here)
+-- ADMIN (role lives here; identity = the staff table, phase 25 migration 20261208_stage2_25_01_own_staff.sql)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS admin_users (
   emp_id      VARCHAR(20)  NOT NULL,                -- e.g. 'DZIND148' - VARCHAR, never a number

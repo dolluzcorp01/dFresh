@@ -270,17 +270,16 @@ function register({ route, tx, db, by, InputError, canDo }) {
     const gs = await godowns.list(db);
     const [drv] = await db.query('SELECT DISTINCT emp_id FROM drivers WHERE is_active = 1 AND emp_id IS NOT NULL'); // read only: the Driver column
     const drivers = new Set(drv.map((x) => x.emp_id));
-    // from dAdmin, read only (named columns): e-mail and phone; last login from the audit log's sign-in rows
+    // e-mail and phone from the staff table (named columns); last login from the audit log's sign-in rows
     const ids = list.map((p) => p.emp_id);
-    const { DADMIN } = require('./auth'); // eslint-disable-line global-require
-    const [emps] = ids.length ? await db.query(`SELECT emp_id, emp_mail_id, emp_mobile_no FROM \`${DADMIN}\`.employee WHERE emp_id IN (?)`, [ids]) : [[]];
-    const dadminOf = Object.fromEntries(emps.map((e) => [e.emp_id, { emp_id: e.emp_id, email: e.emp_mail_id || null, phone: e.emp_mobile_no || null }]));
+    const [emps] = ids.length ? await db.query(`SELECT emp_id, emp_mail_id, emp_mobile_no FROM staff WHERE emp_id IN (?)`, [ids]) : [[]];
+    const staffOf = Object.fromEntries(emps.map((e) => [e.emp_id, { emp_id: e.emp_id, email: e.emp_mail_id || null, phone: e.emp_mobile_no || null }]));
     const [logins] = ids.length ? await db.query(`SELECT emp_id, DATE_FORMAT(CONVERT_TZ(MAX(created_at), '+00:00', '+05:30'), '%Y-%m-%d %H:%i') AS at FROM audit_log
       WHERE action = 'login' AND emp_id IN (?) GROUP BY emp_id`, [ids]) : [[]];
     const lastLogin = Object.fromEntries(logins.map((x) => [x.emp_id, x.at]));
     return {
       staff: list.map((p) => asStaff(p, list, { locked: rowProblem(me, p) || null, driver: drivers.has(p.emp_id), pending: Boolean(p.pending), left: p.left || null,
-        dadmin: dadminOf[p.emp_id] || null, last_login: lastLogin[p.emp_id] || null })),
+        contact: staffOf[p.emp_id] || null, last_login: lastLogin[p.emp_id] || null })),
       godowns: gs.map((g) => ({ godown_id: g.godown_id, code: g.code, name: g.name, is_active: g.is_active, mine: godowns.covers(req.admin, g.godown_id) })),
       me: { emp_id: me.emp_id, is_admin: me.is_admin, is_super: isSuper(me), limit_text: engine.limitText(me.limit), godowns: me.godowns },
       today: pricing.istToday(),

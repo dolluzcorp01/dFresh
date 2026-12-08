@@ -1,4 +1,4 @@
-// Two-step sign-in: dAdmin e-mail + password, then the 6-digit code from the e-mail (spec F). The server decides
+// Two-step sign-in: work e-mail + password (dFresh's own staff records, phase 25), then the 6-digit code from the e-mail (spec F). The server decides
 // whether the code step comes (Settings two_step_login): with it off the password answer says signedIn and the
 // admin opens at once; the code step only ever opens when the server sent code data.
 // Code step: six digit boxes (type, paste or SMS/mail autofill of the whole code; auto-advance, Backspace goes
@@ -198,7 +198,7 @@ export default function Login({ onSignedIn }) {
         {step === 'password' ? (
           <form className="a-login" onSubmit={signIn} aria-busy={busy === 'password'}>
             <h1>Admin sign in</h1>
-            <p className="a-muted">Use your dAdmin e-mail and password. We will e-mail you a 6-digit code next.</p>
+            <p className="a-muted">Use your work e-mail and dFresh password. We will e-mail you a 6-digit code next.</p>
             <label className="a-field"><span>E-mail</span>
               <input ref={emailRef} type="email" autoComplete="username" required value={email} disabled={!!busy}
                 onChange={(e) => setEmail(e.target.value)} autoFocus={!email} />

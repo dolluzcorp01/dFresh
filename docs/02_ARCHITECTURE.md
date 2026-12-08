@@ -11,7 +11,7 @@ Summary of that pattern: `docs/reference/insideD-patterns.md`.
 | Styling | Plain CSS with design tokens (CSS variables) | port the preview CSS; no Bootstrap/Tailwind on the public site |
 | Backend | Node.js + Express 5 (`server.js` at repo root) | same as Inside D |
 | Database | MySQL 8, database name `dfresh` | `mysql2` pools via `config/db.js` |
-| Auth (admin only) | JWT in httpOnly cookie, identity from `dadmin.employee` (10 columns, column grant), dFresh's own `JWT_SECRET` | two-step: password + e-mailed code, like Inside D (Settings `two_step_login`, on by default; off = password only) |
+| Auth (admin only) | JWT in httpOnly cookie, identity from dFresh's own `staff` table (phase 25: no dAdmin), dFresh's own `JWT_SECRET` | two-step: password + e-mailed code, like Inside D (Settings `two_step_login`, on by default; off = password only) |
 | E-mail | SendGrid through `mailer.js` + `mail_outbox` worker | outbox pattern |
 | Lead sheet | Google Sheets API (service account) through `sync_outbox` worker | |
 | Analytics | GA4 (`gtag`) | measurement id from site_settings |
@@ -90,7 +90,7 @@ dfresh/
 
 ## Environment (.env.example)
 See `.env.example` in the repo root. Key groups: server (PORT, NODE_ENV, PUBLIC_SITE_URL), DB (DB_HOST, DB_USER,
-DB_PASSWORD, DB_NAME=dfresh, DADMIN_DB_NAME=dadmin), auth (JWT_SECRET: dFresh's own random secret, ADMIN_APP_KEY=dFresh),
+DB_PASSWORD, DB_NAME=dfresh), auth (JWT_SECRET: dFresh's own random secret, ADMIN_APP_KEY=dFresh),
 mail (SENDGRID_API_KEY, MAIL_ENABLED), Google (GSHEET_ENABLED, GOOGLE_SERVICE_ACCOUNT_JSON path), security (IP_HASH_SALT,
 BROCHURE_TOKEN_TTL_MIN), SEO (SEO_NOINDEX on staging only), local (SERVE_BUILD), React (REACT_APP_API, empty in production).
 The full server checklist is in `deploy/DEPLOY.md`.

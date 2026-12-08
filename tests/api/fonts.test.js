@@ -5,8 +5,8 @@
 // - a test language with the Telugu script, 3 texts, switched on -> Noto Sans Telugu is served within seconds;
 //   switched off and deleted -> gone from the CSS.
 // Fonts are written to a temp folder (FONT_DIR / FONT_MANIFEST), not media/ or private/. Restores every text,
-// deletes the test language (zte) and the borrowed admin (tests/api/test-users.js: a spare active dAdmin employee,
-// read only on dAdmin, signed in as Admin for the run).
+// deletes the test language (zte) and the temporary admin (tests/api/test-users.js: a temporary staff row,
+// signed in as Admin for the run, removed after).
 require('dotenv').config({ quiet: true });
 
 if (process.env.NODE_ENV === 'production') {

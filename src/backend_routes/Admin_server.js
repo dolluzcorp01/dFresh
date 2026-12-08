@@ -138,7 +138,7 @@ const page = (req) => {
 async function exportedBy(req) {
   const id = req.admin.emp_id;
   try {
-    const [[emp]] = await db.query(`SELECT emp_first_name, emp_last_name FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ?`, [id]);
+    const [[emp]] = await db.query(`SELECT emp_first_name, emp_last_name FROM staff WHERE emp_id = ?`, [id]);
     const name = emp ? [emp.emp_first_name, emp.emp_last_name].filter(Boolean).join(' ') : '';
     return name ? `${name} (${id})` : id;
   } catch {
@@ -502,7 +502,7 @@ route('post', '/outbox/:type/:id/retry', 'leads:edit', async (req) => {
 route('get', '/assignees', 'leads:view', async () => {
   const [rows] = await db.query(
     `SELECT a.emp_id, (SELECT r.name FROM roles r WHERE r.role_id = a.role_id) AS role, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name
-       FROM admin_users a LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id
+       FROM admin_users a LEFT JOIN staff e ON e.emp_id = a.emp_id
       WHERE a.is_active = 1 ORDER BY name`
   );
   return rows;
@@ -1303,9 +1303,9 @@ route('get', '/mail-logo', 'settings:view', async () => logoCheck.status());
 route('post', '/mail-logo/test-mail', 'settings:edit', async (req) => {
   let to;
   if (process.env.NODE_ENV === 'production') {
-    const [[emp]] = await db.query(`SELECT emp_mail_id FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ?`, [req.admin.emp_id]);
+    const [[emp]] = await db.query(`SELECT emp_mail_id FROM staff WHERE emp_id = ?`, [req.admin.emp_id]);
     to = emp && emp.emp_mail_id;
-    if (!to) throw new InputError('Your dAdmin account has no e-mail address');
+    if (!to) throw new InputError('Your staff record has no e-mail address');
   } else {
     to = (process.env.MAIL_TEST_TO || '').trim();
     if (!to) throw new InputError('MAIL_TEST_TO is not set in this server\'s .env, so a test mail has nowhere to go');
@@ -1330,22 +1330,20 @@ route('post', '/mail-logo/test-mail', 'settings:edit', async (req) => {
   return { to, logo: url ? 'url' : 'builtin', mail_id: ins.insertId, provider_id: r.providerId };
 });
 
-// dAdmin employee (read only; named columns only, never the rest of that table): name, e-mail, active, photo, and
-// job_position / emp_department, which are ids into dadmin.job_position_config / department_config.
+// The person (phase 25: dFresh's own staff table, no dAdmin): name, e-mail, active, photo, job title and department
+// (plain text). no_staff_record = an admin user with no staff row (should not happen; shown so it gets fixed).
 const USER_SELECT = `SELECT a.emp_id, a.role_id, r.name AS role_name, r.is_builtin, a.is_active, a.pending_add, a.left_by,
   DATE_FORMAT(CONVERT_TZ(a.left_at, '+00:00', '+05:30'), '%Y-%m-%d') AS left_on, a.notify_email, a.created_by, a.created_at,
   TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name, e.emp_mail_id AS email,
   e.job_position, e.emp_department, e.emp_profile_img AS photo,
   (e.emp_id IS NOT NULL AND (e.deleted_time IS NOT NULL OR e.active <> 1)) AS left_company,
-  e.emp_id IS NULL AS not_in_dadmin
-  FROM admin_users a LEFT JOIN roles r ON r.role_id = a.role_id LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id`;
+  e.emp_id IS NULL AS no_staff_record
+  FROM admin_users a LEFT JOIN roles r ON r.role_id = a.role_id LEFT JOIN staff e ON e.emp_id = a.emp_id`;
 async function roleExists(q, roleId) {
   const [[r]] = await q.query('SELECT role_id, name FROM roles WHERE role_id = ?', [Number(roleId)]);
   return r || null;
 }
 
-// Job title and department names. Production needs SELECT on these two dadmin tables (database/README.md); without it
-// the names are simply left out.
 /**
  * phase 13 (v23 0.14, 0.35): before someone is marked as left, what they own goes to someone else: their customers,
  * open enquiries and open follow-ups (body.hand_over_to), the godowns they are in charge of (body.in_charge_to, someone
@@ -1410,69 +1408,173 @@ async function handOver(q, empId, body, byEmp) {
   return out;
 }
 
-/** a person's name from dAdmin (read only), else the emp_id */
+/** a person's name from the staff table, else the emp_id */
 async function empName(q, empId) {
-  const [[e]] = await q.query(`SELECT emp_first_name, emp_last_name FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ?`, [empId]);
+  const [[e]] = await q.query(`SELECT emp_first_name, emp_last_name FROM staff WHERE emp_id = ?`, [empId]);
   return (e && [e.emp_first_name, e.emp_last_name].filter(Boolean).join(' ')) || empId;
-}
-async function dadminNames(q) {
-  const out = { jobs: new Map(), depts: new Map() };
-  try {
-    const [jobs] = await q.query(`SELECT job_id, job_name FROM \`${auth.DADMIN}\`.job_position_config`);
-    for (const j of jobs) out.jobs.set(String(j.job_id), j.job_name);
-    const [depts] = await q.query(`SELECT department_id, department_name FROM \`${auth.DADMIN}\`.department_config`);
-    for (const d of depts) out.depts.set(String(d.department_id), d.department_name);
-  } catch (err) {
-    if (!/denied|ER_TABLEACCESS|ER_NO_SUCH_TABLE/i.test(`${err.code} ${err.message}`)) throw err;
-  }
-  return out;
 }
 // A photo the browser can show: a URL or an image data URL of a sane size, else none (initials instead).
 const photoOf = (v) => (typeof v === 'string' && (/^https?:\/\//.test(v) || (/^data:image\//.test(v) && v.length < 300000)) ? v : null);
-function withNames(rows, names) {
+// job title and department are plain text in the staff table (phase 25)
+function withNames(rows) {
   return rows.map(({ job_position: job, emp_department: dept, photo, ...r }) => ({
-    ...r, designation: names.jobs.get(String(job)) || null, department: names.depts.get(String(dept)) || null, photo: photoOf(photo),
-    left_company: Number(r.left_company) === 1, not_in_dadmin: Number(r.not_in_dadmin) === 1,
+    ...r, designation: job || null, department: dept || null, photo: photoOf(photo),
+    left_company: Number(r.left_company) === 1, no_staff_record: Number(r.no_staff_record) === 1,
   }));
 }
-// Active users with the Admin role whose dAdmin account is still active (the ones who can actually sign in).
+// Active users with the Admin role whose staff record is still active (the ones who can actually sign in).
 async function activeAdmins(q, exceptEmpId) {
   const [[r]] = await q.query(
-    `SELECT COUNT(*) AS n FROM admin_users a JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id AND e.deleted_time IS NULL AND e.active = 1
+    `SELECT COUNT(*) AS n FROM admin_users a JOIN staff e ON e.emp_id = a.emp_id AND e.deleted_time IS NULL AND e.active = 1
       WHERE a.is_active = 1 AND a.role_id IN (?, ?) AND a.emp_id <> ?`, [permissions.ADMIN_ROLE_ID, permissions.SUPERADMIN_ROLE_ID, exceptEmpId || '']
   );
   return Number(r.n);
 }
 
-// The Add picker: active dAdmin employees who are not dFresh admin users yet, by name or emp_id.
+// The Add picker: people in the staff table who have no admin access (any more), by name or emp_id.
 route('get', '/users/employees', 'users:create', async (req) => {
   const term = String(req.query.q || '').trim().slice(0, 60);
   const like = `%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   const [rows] = await db.query(
     `SELECT e.emp_id, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name,
-            e.emp_mail_id AS email, e.job_position, e.emp_department, e.emp_profile_img AS photo, 0 AS left_company, 0 AS not_in_dadmin
-       FROM \`${auth.DADMIN}\`.employee e
+            e.emp_mail_id AS email, e.job_position, e.emp_department, e.emp_profile_img AS photo, 0 AS left_company, 0 AS no_staff_record
+       FROM staff e
       WHERE e.deleted_time IS NULL AND e.active = 1
         AND NOT EXISTS (SELECT 1 FROM admin_users a WHERE a.emp_id = e.emp_id)
         AND (? = '' OR e.emp_id LIKE ? OR CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, '')) LIKE ?)
       ORDER BY e.emp_first_name, e.emp_last_name LIMIT 20`,
     [term, like, like]
   );
-  return withNames(rows, await dadminNames(db)).map(({ left_company: _l, not_in_dadmin: _n, ...r }) => r); // eslint-disable-line no-unused-vars
+  return withNames(rows).map(({ left_company: _l, no_staff_record: _n, ...r }) => r); // eslint-disable-line no-unused-vars
 });
 
 route('get', '/users', 'users:view', async () => {
   const [rows] = await db.query(`${USER_SELECT} ORDER BY a.is_active DESC, name, a.emp_id`);
-  return withNames(rows, await dadminNames(db));
+  return withNames(rows);
 });
+
+// ---------------------------------------------------------------- phase 25: dFresh's own staff records
+const bcrypt = require('bcryptjs');
+const { indianMobile } = require('../shared/customerRules');
+const PASS_MIN = 10;
+const staffFail = (fields) => { const e = new InputError('Check the marked fields'); e.code = 'fields'; e.fields = fields; throw e; };
+/** checks a person's details ({ first_name, last_name, email, mobile, job_position, department }); empId = theirs (unique checks) */
+async function staffValues(q, b, empId, { creating = false } = {}) {
+  const v = {}; const errs = {};
+  const text = (k, max, col, required = false) => {
+    if (!creating && !(k in b)) return;
+    const t = String(b[k] ?? '').trim();
+    if (required && !t) errs[k] = 'Required'; else if (t.length > max) errs[k] = `At most ${max} characters`; else v[col] = t || (required ? t : null);
+  };
+  text('first_name', 100, 'emp_first_name', true);
+  if (creating || 'last_name' in b) v.emp_last_name = String(b.last_name ?? '').trim().slice(0, 100);
+  text('job_position', 100, 'job_position');
+  text('department', 100, 'emp_department');
+  if (creating || 'email' in b) {
+    const m = String(b.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m) || m.length > 150) errs.email = 'A work e-mail (they sign in with it)';
+    else {
+      const [[t]] = await q.query('SELECT emp_id FROM staff WHERE LOWER(emp_mail_id) = ? AND emp_id <> ?', [m, empId]);
+      if (t) errs.email = `${t.emp_id} already signs in with this e-mail`; else v.emp_mail_id = m;
+    }
+  }
+  if (creating || 'mobile' in b) {
+    const raw = String(b.mobile || '').trim();
+    if (!raw) v.emp_mobile_no = null;
+    else {
+      const m = indianMobile(raw);
+      if (!m) errs.mobile = 'An Indian mobile number (10 digits)';
+      else {
+        const digits = m.replace(/\D/g, '').slice(-10);
+        const [[t]] = await q.query("SELECT emp_id FROM staff WHERE RIGHT(REGEXP_REPLACE(emp_mobile_no, '[^0-9]', ''), 10) = ? AND emp_id <> ?", [digits, empId]);
+        if (t) errs.mobile = `${t.emp_id} already has this mobile`; else v.emp_mobile_no = digits;
+      }
+    }
+  }
+  if (Object.keys(errs).length) staffFail(errs);
+  return v;
+}
+function passwordProblem(pw) {
+  const s = String(pw || '');
+  if (s.length < PASS_MIN) return `At least ${PASS_MIN} characters`;
+  if (s.length > 200) return 'At most 200 characters';
+  if (!/[A-Za-z]/.test(s) || !/[0-9]/.test(s)) return 'Use letters and numbers';
+  return '';
+}
+async function createStaff(q, empId, person, byEmp) {
+  const v = await staffValues(q, person, empId, { creating: true });
+  const why = passwordProblem(person.password);
+  if (why) staffFail({ password: why });
+  const hash = await bcrypt.hash(String(person.password), 10);
+  await q.query(`INSERT INTO staff (emp_id, emp_first_name, emp_last_name, emp_mail_id, emp_mobile_no, job_position, emp_department, account_pass, pass_changed_at, source, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'dfresh', ?)`,
+    [empId, v.emp_first_name, v.emp_last_name || '', v.emp_mail_id, v.emp_mobile_no || null, v.job_position || null, v.emp_department || null, hash, byEmp]);
+  await audit(q, { empId: byEmp, action: 'create', entity: 'staff', entityId: empId, after: { ...v, password: 'set' } });
+}
+/** who may change this person's details or password: themselves, or someone their row lets (the Staff page's rules) */
+async function staffTarget(q, req) {
+  const list = await approvals.people(q);
+  const me = list.find((x) => x.emp_id === req.admin.emp_id);
+  const target = list.find((x) => x.emp_id === req.params.empId);
+  if (!target) throw new InputError('Not a member of staff', 404);
+  const why = foundation.rowProblem(me, target, { leaveOnly: true }); // '' for oneself
+  if (why) throw new InputError(why, 403);
+  return { me, target, self: target.emp_id === me.emp_id };
+}
+// details: name, e-mail (the sign-in name), mobile, job title, department
+route('get', '/users/:empId/details', 'any', async (req) => {
+  const self = req.params.empId === req.admin.emp_id;
+  if (!self && !canDo(req, 'users', 'view')) throw new InputError('This needs view on Users and security', 403);
+  const [[r]] = await db.query('SELECT emp_id, emp_first_name, emp_last_name, emp_mail_id, emp_mobile_no, job_position, emp_department, pass_changed_at FROM staff WHERE emp_id = ?', [req.params.empId]);
+  if (!r) throw new InputError('No staff record', 404);
+  return { emp_id: r.emp_id, first_name: r.emp_first_name, last_name: r.emp_last_name, email: r.emp_mail_id, mobile: r.emp_mobile_no || '',
+    job_position: r.job_position || '', department: r.emp_department || '', pass_changed_at: r.pass_changed_at };
+});
+route('put', '/users/:empId/details', 'any', async (req) => tx(async (q) => {
+  const { self } = await staffTarget(q, req);
+  if (!self && !canDo(req, 'users', 'edit')) throw new InputError('This needs edit on Users and security', 403);
+  const [[before]] = await q.query('SELECT emp_first_name, emp_last_name, emp_mail_id, emp_mobile_no, job_position, emp_department FROM staff WHERE emp_id = ? FOR UPDATE', [req.params.empId]);
+  if (!before) throw new InputError('No staff record', 404);
+  const v = await staffValues(q, req.body || {}, req.params.empId);
+  const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => (x ?? null) !== (before[k] ?? null)));
+  if (Object.keys(changed).length) {
+    await q.query(`UPDATE staff SET ${Object.keys(changed).map((k) => `${k} = ?`).join(', ')}, updated_by = ? WHERE emp_id = ?`, [...Object.values(changed), by(req), req.params.empId]);
+    await audit(q, { empId: by(req), action: 'update', entity: 'staff', entityId: req.params.empId, before: Object.fromEntries(Object.keys(changed).map((k) => [k, before[k]])), after: changed });
+  }
+  const [[after]] = await q.query(`${USER_SELECT} WHERE a.emp_id = ?`, [req.params.empId]);
+  return { ...withNames([after])[0], changed: Object.keys(changed) };
+}));
+// a new password: oneself (with the current one) or someone above them; every open session of that person ends
+route('post', '/users/:empId/password', 'any', async (req) => tx(async (q) => {
+  const { self } = await staffTarget(q, req);
+  if (!self && !canDo(req, 'users', 'edit')) throw new InputError('This needs edit on Users and security', 403);
+  const b = req.body || {};
+  const [[row]] = await q.query('SELECT account_pass FROM staff WHERE emp_id = ? FOR UPDATE', [req.params.empId]);
+  if (!row) throw new InputError('No staff record', 404);
+  if (self && !(row.account_pass && await bcrypt.compare(String(b.current_password || ''), row.account_pass))) staffFail({ current_password: 'Not your current password' });
+  const why = passwordProblem(b.password);
+  if (why) staffFail({ password: why });
+  if (row.account_pass && await bcrypt.compare(String(b.password), row.account_pass)) staffFail({ password: 'That is the current password' });
+  await q.query('UPDATE staff SET account_pass = ?, pass_changed_at = UTC_TIMESTAMP(), updated_by = ? WHERE emp_id = ?', [await bcrypt.hash(String(b.password), 10), by(req), req.params.empId]);
+  await auth.revokeSessions(q, req.params.empId, by(req));
+  await audit(q, { empId: by(req), action: 'password', entity: 'staff', entityId: req.params.empId, after: { by_self: self } });
+  return { saved: true, signed_out: true, self };
+}));
 
 route('post', '/users', 'users:create', async (req) => tx(async (q) => {
   const empId = str(req.body.emp_id, 20);
   if (!empId || !/^[A-Za-z0-9_-]{1,20}$/.test(empId)) throw new InputError('emp_id like DZIND148');
   const role = await roleExists(q, req.body.role_id);
   if (!role) throw new InputError('Choose a role');
-  const [[emp]] = await q.query(`SELECT emp_id FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ? AND deleted_time IS NULL AND active = 1`, [empId]);
-  if (!emp) throw new InputError('No active dAdmin employee with that emp_id');
+  // phase 25: someone already in the staff table, or a new person created here with their details and first password
+  let [[emp]] = await q.query('SELECT emp_id, active, deleted_time FROM staff WHERE emp_id = ? FOR UPDATE', [empId]);
+  if (emp && (!Number(emp.active) || emp.deleted_time)) throw new InputError(`${empId} has left the company (staff record inactive)`);
+  if (!emp) {
+    const person = req.body.person && typeof req.body.person === 'object' ? req.body.person : null;
+    if (!person) throw new InputError(`${empId} is not in dFresh staff yet: give their name, e-mail and a first password`);
+    await createStaff(q, empId, person, by(req));
+    emp = { emp_id: empId };
+  }
   const [[already]] = await q.query('SELECT emp_id FROM admin_users WHERE emp_id = ?', [emp.emp_id]);
   if (already) throw new InputError(`${emp.emp_id} is already a dFresh admin user`);
   const giveWhy = await foundation.roleGiveProblem(q, req.admin, role.role_id); // phase 12a: nobody gives a role above their own
@@ -1493,7 +1595,7 @@ route('post', '/users', 'users:create', async (req) => tx(async (q) => {
   }
   const [[after]] = await q.query(`${USER_SELECT} WHERE a.emp_id = ?`, [emp.emp_id]);
   await audit(q, { empId: by(req), action: 'create', entity: 'admin_user', entityId: emp.emp_id, after: { role: after.role_name, is_active: after.is_active, waiting_for_second_admin: waits } });
-  return { ...withNames([after], await dadminNames(q))[0], waiting };
+  return { ...withNames([after])[0], waiting };
 }), { status: 201 });
 
 route('put', '/users/:empId', 'users:edit', async (req) => tx(async (q) => {
@@ -1506,9 +1608,9 @@ route('put', '/users/:empId', 'users:edit', async (req) => tx(async (q) => {
     set.role_id = role.role_id;
   }
   if ('is_active' in req.body) set.is_active = entities.coerce('is_active', { type: 'bool' }, req.body.is_active);
-  if ('notify_email' in req.body) { // staff notification mails go here; empty = their dAdmin e-mail
+  if ('notify_email' in req.body) { // staff notification mails go here; empty = their work e-mail
     const m = String(req.body.notify_email || '').trim().toLowerCase();
-    if (m && (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(m) || m.length > 150)) throw new InputError('A plain e-mail address, or empty for the dAdmin e-mail');
+    if (m && (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/.test(m) || m.length > 150)) throw new InputError('A plain e-mail address, or empty for the work e-mail');
     set.notify_email = m || null;
   }
   if (!Object.keys(set).length) throw new InputError('Nothing to change');
@@ -1588,7 +1690,7 @@ route('put', '/users/:empId', 'users:edit', async (req) => tx(async (q) => {
   const action = set.role_id && set.role_id !== before.role_id ? 'role_change' : set.is_active === 0 ? 'deactivate' : set.is_active === 1 ? 'reactivate' : 'update';
   await audit(q, { empId: by(req), action, entity: 'admin_user', entityId: before.emp_id, before: { role: before.role_name, is_active: before.is_active, notify_email: before.notify_email },
     after: { role: after.role_name, is_active: after.is_active, notify_email: after.notify_email, ...(waiting.length ? { waiting } : {}), ...(superBack ? { brought_back_by_super_admin: true } : {}) } });
-  return { ...withNames([after], await dadminNames(q))[0], waiting, handed_over: handedOver };
+  return { ...withNames([after])[0], waiting, handed_over: handedOver };
 }));
 
 // Audit log (phase 13, v23): filters Screen, person ("Everybody"), From / To (India dates) and search. Who sees which rows
@@ -1622,14 +1724,14 @@ function auditWhere(req, scope) {
   }
   return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', args, from, to };
 }
-/** emp_id -> name from dAdmin (read only); the emp_id itself when dAdmin cannot be read or does not know them */
+/** emp_id -> name from the staff table; the emp_id itself when nobody has it */
 async function auditNames(ids) {
   const out = new Map();
   const list = [...new Set(ids.filter(Boolean))];
   if (!list.length) return out;
   try {
     const [rows] = await db.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name
-      FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+      FROM staff WHERE emp_id IN (?)`, [list]);
     for (const r of rows) if (r.name) out.set(r.emp_id, r.name);
   } catch (err) {
     if (!/denied|ER_TABLEACCESS|ER_NO_SUCH_TABLE/i.test(`${err.code} ${err.message}`)) throw err;
@@ -1797,7 +1899,7 @@ async function movementRows(req, limit) {
   const [rows] = await db.query(
     `SELECT m.move_id, m.location_id AS godown_id, g.code AS godown_code, m.sku_code, m.move_type, m.stock_kind, m.delta, m.unit_cost, m.ref_type, m.ref_id, m.note, m.emp_id, m.created_at, b.batch_no,
             TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS emp_name
-       FROM stock_movements m JOIN locations g ON g.location_id = m.location_id LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = m.emp_id
+       FROM stock_movements m JOIN locations g ON g.location_id = m.location_id LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN staff e ON e.emp_id = m.emp_id
       WHERE ${where.join(' AND ')} ORDER BY m.move_id DESC LIMIT ?`, [...params, limit]
   );
   const cost = seesCost(req);
@@ -1808,7 +1910,7 @@ route('get', '/commerce/movements', 'inventory:view', async (req) => {
   const rows = await movementRows(req, 1000);
   const [gw, gp] = godowns.where('m.location_id', godowns.viewScope(req));
   const [who] = await db.query(`SELECT DISTINCT m.emp_id, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name
-      FROM stock_movements m LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = m.emp_id WHERE ${gw} ORDER BY m.emp_id`, gp);
+      FROM stock_movements m LEFT JOIN staff e ON e.emp_id = m.emp_id WHERE ${gw} ORDER BY m.emp_id`, gp);
   return { rows, types: stock.MOVE_LABEL, shelves: stock.KIND_LABEL, godowns: (await stockGodowns(req)).map((g) => ({ godown_id: g.godown_id, code: g.code, name: g.name })), who };
 });
 route('get', '/commerce/movements/export.xlsx', 'inventory:export', async (req, res) => {
@@ -1839,7 +1941,7 @@ route('get', '/commerce/stock-ins', 'inventory:view', async (req) => {
   const [gw, gp] = godowns.where('i.godown_id', godowns.viewScope(req));
   const [ins] = await db.query(`SELECT i.stock_in_id, i.kind, i.godown_id, g.code AS godown_code, g.name AS godown, i.supplier_id, sp.name AS supplier, DATE_FORMAT(i.received_on, '%Y-%m-%d') AS received_on, i.reference, i.note, i.emp_id, i.created_at,
       TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS emp_name
-      FROM stock_ins i JOIN locations g ON g.location_id = i.godown_id LEFT JOIN suppliers sp ON sp.supplier_id = i.supplier_id LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = i.emp_id
+      FROM stock_ins i JOIN locations g ON g.location_id = i.godown_id LEFT JOIN suppliers sp ON sp.supplier_id = i.supplier_id LEFT JOIN staff e ON e.emp_id = i.emp_id
       WHERE ${gw} ORDER BY i.stock_in_id DESC LIMIT 200`, gp);
   const [lines] = ins.length ? await db.query(`SELECT l.stock_in_id, l.sku_code, l.qty, l.unit_cost, l.avg_before, l.avg_after, b.batch_no, DATE_FORMAT(b.expiry_date, '%Y-%m-%d') AS expiry_date
       FROM stock_in_lines l LEFT JOIN batches b ON b.batch_id = l.batch_id WHERE l.stock_in_id IN (?) ORDER BY l.line_id`, [ins.map((i) => i.stock_in_id)]) : [[]];
@@ -2712,10 +2814,10 @@ for (const name of ['no', 'id']) {
   });
 }
 const likeOf = (term) => `%${String(term).replace(/[%_\\]/g, (c) => `\\${c}`)}%`; // a LIKE pattern with % and _ typed as text
-/** admin users with their names (dAdmin employee: first and last name only) */
+/** admin users with their names (staff table: first and last name only) */
 async function adminPeople(q) {
   const [rows] = await q.query(`SELECT a.emp_id, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name
-      FROM admin_users a LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id WHERE a.is_active = 1 ORDER BY name, a.emp_id`);
+      FROM admin_users a LEFT JOIN staff e ON e.emp_id = a.emp_id WHERE a.is_active = 1 ORDER BY name, a.emp_id`);
   return rows.map((r) => ({ emp_id: r.emp_id, name: r.name || r.emp_id }));
 }
 
@@ -3613,7 +3715,7 @@ async function notificationRows(where, args, limit = 200) {
 }
 const meFor = async (req) => {
   const [[u]] = await db.query(`SELECT a.emp_id, COALESCE(a.notify_email, e.emp_mail_id) AS email, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name
-      FROM admin_users a LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id WHERE a.emp_id = ?`, [by(req)]);
+      FROM admin_users a LEFT JOIN staff e ON e.emp_id = a.emp_id WHERE a.emp_id = ?`, [by(req)]);
   return { emp_id: by(req), email: u ? u.email : null, name: (u && u.name) || by(req) };
 };
 const asNote = (e) => (e && e.status && !(e instanceof InputError) ? new InputError(e.message, e.status) : e);

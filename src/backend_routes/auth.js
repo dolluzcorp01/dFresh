@@ -1,12 +1,12 @@
 // Admin sessions (Inside D pattern, docs/reference/insideD-patterns.md).
-// - Identity is dadmin.employee; the role lives in dfresh.admin_users and is read on EVERY request, so a role
-//   change or deactivation applies at once.
+// - Identity is dFresh's own staff table (phase 25: dFresh no longer reads dAdmin); the role lives in admin_users and is
+//   read on EVERY request, so a role change, deactivation or leaving the company applies at once.
 // - Two token kinds, both HS256 with JWT_SECRET (dFresh's own; it never reads a dAdmin token) and tagged with app + stage:
 //   challenge (stage 'otp', 10 min, after the password) and session (stage 'session', 8 h, after the code).
 //   readSession() accepts only stage 'session' for this app, so a challenge token, a dAdmin token or a
 //   brochure token (different key) can never pass as a session.
-// - Revocation: dadmin.login_session_revoke (app_key, emp_id, revoked_at) kills every session issued before
-//   revoked_at. Fails open on a DB error (logged), like Inside D, so a dadmin hiccup does not lock staff out.
+// - Revocation: login_session_revoke (app_key, emp_id, revoked_at; '*' = everyone) kills every session issued before
+//   revoked_at (a new password writes it). Fails open on a DB error (logged), like Inside D.
 // - Cookies are httpOnly, SameSite=Strict, Secure in production, scoped to /api/dfresh/admin.
 const jwt = require('jsonwebtoken');
 const { getDBConnection } = require('../../config/db');
@@ -15,7 +15,6 @@ const permissions = require('../shared/permissions');
 const db = getDBConnection(process.env.DB_NAME || 'dfresh').promise();
 const isProd = process.env.NODE_ENV === 'production';
 const APP_KEY = process.env.ADMIN_APP_KEY || 'dFresh';
-const DADMIN = /^[A-Za-z0-9_]{1,32}$/.test(process.env.DADMIN_DB_NAME || '') ? process.env.DADMIN_DB_NAME : 'dadmin';
 const SESSION_COOKIE = process.env.ADMIN_COOKIE_NAME || 'dfresh_admin_token';
 const CHALLENGE_COOKIE = `${SESSION_COOKIE}_otp`;
 const SESSION_TTL_S = 8 * 60 * 60;
@@ -64,14 +63,12 @@ function endSession(res) {
   res.clearCookie(CHALLENGE_COOKIE, { path: COOKIE_PATH });
 }
 
-// dAdmin writes revoked_at with NOW(3) in the server's DEFAULT time zone (its sessions are not UTC) and reads it the
-// same way; our sessions are UTC, so it is converted from @@global.time_zone first. emp_id '*' = the whole app
-// (dAdmin "revoke all"), as dAdmin itself reads it.
+// revoked_at is UTC (our sessions run in UTC, config/db.js), so UNIX_TIMESTAMP reads it as it is. emp_id '*' = everyone.
 async function isRevoked(empId, issuedAtS) {
   try {
     const [[row]] = await db.query(
-      `SELECT UNIX_TIMESTAMP(CONVERT_TZ(MAX(revoked_at), @@global.time_zone, '+00:00')) AS sec
-         FROM \`${DADMIN}\`.login_session_revoke WHERE app_key = ? AND emp_id IN (?, '*')`, [APP_KEY, empId]
+      `SELECT UNIX_TIMESTAMP(MAX(revoked_at)) AS sec
+         FROM login_session_revoke WHERE app_key = ? AND emp_id IN (?, '*')`, [APP_KEY, empId]
     );
     return Boolean(row && row.sec !== null && Number(row.sec) >= issuedAtS);
   } catch (err) {
@@ -90,13 +87,13 @@ async function isRevoked(empId, issuedAtS) {
 async function readSession(req) {
   const claims = verify(req.cookies && req.cookies[SESSION_COOKIE], 'session');
   if (!claims) return null;
-  // the employee must still be active in dAdmin too: someone who left the company loses access at once
+  // the person must still be active in staff too: someone who left the company loses access at once
   const [[user]] = await db.query(
     `SELECT a.emp_id, a.role_id, r.name AS role_name, r.is_builtin, r.limit_kind AS role_limit_kind, r.limit_amount AS role_limit_amount,
             r.see_cost, r.own_customers_only, a.limit_kind, a.limit_amount, a.godowns_all,
             DATE_FORMAT(a.leave_from, '%Y-%m-%d') AS leave_from, DATE_FORMAT(a.leave_to, '%Y-%m-%d') AS leave_to, a.stand_in, a.leave_set_by
        FROM admin_users a
-       JOIN \`${DADMIN}\`.employee e ON e.emp_id = a.emp_id AND e.deleted_time IS NULL AND e.active = 1
+       JOIN staff e ON e.emp_id = a.emp_id AND e.deleted_time IS NULL AND e.active = 1
        JOIN roles r ON r.role_id = a.role_id
       WHERE a.emp_id = ? AND a.is_active = 1`, [claims.sub]
   );
@@ -153,7 +150,13 @@ function requirePerm(perm) {
   };
 }
 
+/** sign a person out of every open session (a new password; q = a transaction or the pool) */
+async function revokeSessions(q, empId, by) {
+  await q.query(`INSERT INTO login_session_revoke (app_key, emp_id, revoked_at, revoked_by) VALUES (?, ?, UTC_TIMESTAMP(3), ?)
+      ON DUPLICATE KEY UPDATE revoked_at = VALUES(revoked_at), revoked_by = VALUES(revoked_by)`, [APP_KEY, empId, by || null]);
+}
+
 module.exports = {
-  APP_KEY, DADMIN,
+  APP_KEY, revokeSessions,
   setChallenge, readChallenge, startSession, endSession, readSession, requireAuth, requirePerm, buildAdmin,
 };

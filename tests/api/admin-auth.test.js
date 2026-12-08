@@ -1,6 +1,6 @@
 // Admin API roles and sessions against the LOCAL dev database (spec F, phase 7 acceptance).
 // Run: npm run test:api   (needs a seeded DB: npm run db:reset)
-// Three spare active dAdmin employees are borrowed as admin users (tests/api/test-users.js: read only on dAdmin) with
+// Three temporary staff rows are made admin users (tests/api/test-users.js: dFresh's own staff table, removed after) with
 // the roles Viewer (read only), a test role "ZZ test editor" (Products and Content: view + edit) and Admin, and get
 // session cookies signed here with JWT_SECRET (the e-mailed code step is not part of this test); their admin_users
 // rows, the test role and the audit rows of the run are removed afterwards.
@@ -77,7 +77,7 @@ test('code step: no challenge or no live code sends the user back to sign in (re
     assert.equal(none.status, 401, `${path} without challenge`);
     assert.equal(none.json.data.restart, true);
     assert.match(none.json.message, /timed out\. Sign in again/);
-    // A valid challenge for an employee with no live dFresh code (the borrowed admin never asked for one): read-only on dadmin.
+    // A valid challenge for an employee with no live dFresh code (the temporary admin never asked for one).
     const challenge = jwt.sign({ sub: USERS.admin, app: APP, stage: 'otp' }, process.env.JWT_SECRET, { expiresIn: '5m' });
     const stale = await call('POST', path, { cookie: `${COOKIE}_otp=${challenge}`, body: { code: '123456' } });
     assert.equal(stale.status, 401, `${path} without a code row`);
@@ -238,14 +238,14 @@ test('"Send test mail": through the outbox to MAIL_TEST_TO locally (admin\'s own
     assert.match(sent[0].text, /Logo used: the built-in logo/);
     assert.equal((await call('POST', '/admin/mail-logo/test-mail', { as: 'editor' })).status, 403);
 
-    // Production: the mail is addressed to the signed-in admin's own dAdmin e-mail (read here, never printed). The fake
+    // Production: the mail is addressed to the signed-in admin's own work e-mail (staff table; read here, never printed). The fake
     // transport above is still in place, and mailer.js sends to MAIL_TEST_TO while it is set, so nothing leaves.
     process.env.NODE_ENV = 'production';
-    const [[own]] = await db.query(`SELECT emp_mail_id FROM \`${process.env.DADMIN_DB_NAME || 'dadmin'}\`.employee WHERE emp_id = ?`, [USERS.admin]);
+    const [[own]] = await db.query(`SELECT emp_mail_id FROM staff WHERE emp_id = ?`, [USERS.admin]);
     const prod = await call('POST', '/admin/mail-logo/test-mail', { as: 'admin' });
     assert.equal(prod.status, 200);
     const [[row]] = await db.query('SELECT to_email FROM mail_outbox WHERE mail_id = ?', [prod.json.data.mail_id]);
-    assert.ok(Boolean(own.emp_mail_id) && row.to_email === own.emp_mail_id, 'addressed to the own dAdmin e-mail of the admin');
+    assert.ok(Boolean(own.emp_mail_id) && row.to_email === own.emp_mail_id, 'addressed to the own work e-mail of the admin');
     assert.equal(sent.length, 2);
     assert.equal(sent[1].to, 'test-inbox@example.com'); // the MAIL_TEST_TO redirect
 

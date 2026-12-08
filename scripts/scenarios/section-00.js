@@ -4,7 +4,8 @@
 // Our people for v23's (dev data): Shoban B = SH DZIND002 (Super admin), Pavithran V V = PV DZIND148 (Admin),
 // Anitha R = AN DZIND135 (Sub-admin), Kumar M = KU DZIND146 (hand-made role 32 "Supervisor", Kanchipuram),
 // Lakshmi P = DZIND150 (role 32, Chennai), Murugan S = MU DZIND136 (Warehouse, Kanchipuram), Divya N = DV DZIND147
-// (Sales), Raja K = RA DZIND142 (Delivery). Selvi R and the other new staff are dAdmin employees added in the test.
+// (Sales), Raja K = RA DZIND142 (Delivery). Selvi R and the other new staff are made in dFresh's own staff table in the
+// test (phase 25: no dAdmin).
 // v23's starting state is made with setup() where a test needs it: Anitha's limit Rs 25,000 (empty on dev), Lakshmi's
 // personal Rs 5,000, Kumar on leave (yesterday to 3 days ahead) with Lakshmi standing in.
 // v23's "Ask for" form does not exist in our app: requests are raised by the screen that holds the action. A real
@@ -73,8 +74,15 @@ module.exports = {
     const roles = async (as = 'SH') => (await api(as, 'GET', '/roles')).data.roles;
     const roleOf = async (rid, as = 'SH') => (await roles(as)).find((r) => r.role_id === rid);
     const waitingRule = async (dk) => q1("SELECT approval_id, summary, requested_by FROM approvals WHERE status = 'pending' AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.dk')) = ? ORDER BY approval_id DESC LIMIT 1", [dk]);
-    /** a dAdmin employee who is not a dFresh admin user yet (read only from dAdmin) -> { emp_id, name } */
-    const newEmployee = async (skip = []) => (await api('SH', 'GET', '/users/employees')).data.find((e) => !skip.includes(e.emp_id));
+    /** a person in dFresh staff with no access yet (phase 25: made here, in the restored test copy) -> { emp_id, name } */
+    let newN = 0;
+    const newEmployee = async () => {
+      newN += 1;
+      const e = { emp_id: `ZZS-${String(newN).padStart(2, '0')}`, name: `Selvi R${newN > 1 ? newN : ''}` };
+      await pool.query("INSERT INTO staff (emp_id, emp_first_name, emp_last_name, emp_mail_id, active, source, created_by) VALUES (?, ?, '', ?, 1, 'test', 'scenario')",
+        [e.emp_id, e.name, `${e.emp_id.toLowerCase()}@example.invalid`]);
+      return e;
+    };
     const tax = async () => (await api('SH', 'GET', '/company')).data.tax;
     const putTax = async (b, as = 'SH') => { const t = await tax(); return api(as, 'PUT', '/company/tax', { gstin: t.gstin, pan: t.pan, tan: t.tan, udyam: t.udyam, gst_type: t.gst_type, ...b }); };
     const godownBody = (b) => ({ name: 'Test godown', address: 'Scenario street 1', state: 'Tamil Nadu', ...b });
@@ -517,16 +525,28 @@ module.exports = {
       ok(lp.status === 400 && lb.status >= 400 && sb.status === 413 && sp.status === 400 && ss.status === 200 && sd.status === 200,
         `wide logo PDF: ${lp.status} "${lp.msg}"; ${Math.round(big.length / 1024)} KB PNG: ${lb.status} "${lb.msg}"; signature ${Math.round(sig.length / 1024)} KB: ${sb.status} "${sb.msg}"; PDF: ${sp.status}; ${Math.round(small.length / 1024)} KB PNG: ${ss.status}; Remove ${sd.status} "${sd.data && sd.data.message}". Not run: a good wide logo upload writes into media/ (kept out of scenario runs); the "asks first" is the screen's`); }
 
-    if (run('0.45')) { await fresh(); T('0.45', 'Staff come from dAdmin');
+    if (run('0.45')) { await fresh(); T('0.45', 'Staff are dFresh\'s own (phase 25: no dAdmin)');
       const ku = await staffOf('KU');
-      const e = await newEmployee();
-      const add = await api('SH', 'POST', '/users', { emp_id: e.emp_id, role_id: 6 });
-      const g = await api('SH', 'PUT', `/staff/${e.emp_id}`, { godowns: [K] });
-      const s = await staffOf(e.emp_id);
-      const again = (await api('SH', 'GET', `/users/employees?q=${e.emp_id}`)).data;
-      const asNew = await api(e.emp_id, 'GET', '/approvals');
-      ok(ku.dadmin && ku.dadmin.emp_id === P.KU && 'email' in ku.dadmin && 'phone' in ku.dadmin && add.status === 201 && g.status === 200 && s && s.active && s.last_login === null && JSON.stringify(s.godowns) === JSON.stringify([K]) && !again.some((x) => x.emp_id === e.emp_id) && asNew.status === 200,
-        `Kumar from dAdmin: ${ku.dadmin && ku.dadmin.emp_id}, e-mail ${ku.dadmin && ku.dadmin.email ? 'set' : 'none'}, phone ${ku.dadmin && ku.dadmin.phone ? 'set' : 'none'}, last login ${ku.last_login || 'Never'}; added ${e.name} ${e.emp_id} as Sales at Kanchipuram: ${add.status}/${g.status}, last login ${s && s.last_login === null ? 'Never' : s && s.last_login}; offered again: ${again.some((x) => x.emp_id === e.emp_id)}; signed in as them: ${asNew.status}`); }
+      const person = { first_name: 'Selvi', last_name: 'R', email: 'selvi.zzs@example.invalid', mobile: '98400 12121', job_position: 'Sales executive', department: 'Sales', password: 'Fresh2026start' };
+      const noPw = await api('SH', 'POST', '/users', { emp_id: 'ZZS-NEW', role_id: 6, person: { ...person, password: 'short' } });
+      const dupMail = await api('SH', 'POST', '/users', { emp_id: 'ZZS-NEW', role_id: 6, person: { ...person, email: (await q1('SELECT emp_mail_id FROM staff WHERE emp_id = ?', [P.KU])).emp_mail_id } });
+      const add = await api('SH', 'POST', '/users', { emp_id: 'ZZS-NEW', role_id: 6, person });
+      const g = await api('SH', 'PUT', '/staff/ZZS-NEW', { godowns: [K] });
+      const s = await staffOf('ZZS-NEW');
+      const row = await q1('SELECT emp_first_name, emp_mail_id, emp_mobile_no, job_position, emp_department, account_pass, source FROM staff WHERE emp_id = ?', ['ZZS-NEW']);
+      const again = (await api('SH', 'GET', '/users/employees?q=ZZS-NEW')).data;
+      const asNew = await api('ZZS-NEW', 'GET', '/approvals');
+      const det = await api('SH', 'PUT', '/users/ZZS-NEW/details', { job_position: 'Senior sales executive' });
+      const pw = await api('SH', 'POST', '/users/ZZS-NEW/password', { password: 'Fresh2026again' });
+      const rev = await q1("SELECT revoked_at FROM login_session_revoke WHERE emp_id = 'ZZS-NEW'");
+      // a session signed in two minutes before the new password (the harness signs a fresh one per call)
+      const oldTok = require('jsonwebtoken').sign({ sub: 'ZZS-NEW', app: process.env.ADMIN_APP_KEY || 'dFresh', stage: 'session', iat: Math.floor(Date.now() / 1000) - 120 }, process.env.JWT_SECRET, { expiresIn: '60m' }); // eslint-disable-line global-require
+      const asOld = { status: (await fetch(`${base}/approvals`, { headers: { Cookie: `dfresh_admin_token=${oldTok}` } })).status };
+      ok(ku.contact && ku.contact.emp_id === P.KU && 'email' in ku.contact && 'phone' in ku.contact && noPw.status === 400 && noPw.fields && noPw.fields.password
+        && dupMail.status === 400 && dupMail.fields && /already signs in/.test(dupMail.fields.email) && add.status === 201 && g.status === 200 && s && s.active && s.last_login === null
+        && JSON.stringify(s.godowns) === JSON.stringify([K]) && row && /^\$2[aby]\$/.test(row.account_pass) && row.source === 'dfresh' && row.emp_mobile_no === '9840012121'
+        && !again.some((x) => x.emp_id === 'ZZS-NEW') && asNew.status === 200 && det.status === 200 && pw.status === 200 && rev && asOld.status === 401,
+        `Kumar's record: ${ku.contact && ku.contact.emp_id}, e-mail ${ku.contact && ku.contact.email ? 'set' : 'none'}, phone ${ku.contact && ku.contact.phone ? 'set' : 'none'}, last login ${ku.last_login || 'Never'}; a short password: ${noPw.status} "${noPw.fields && noPw.fields.password}"; Kumar's e-mail again: ${dupMail.status} "${dupMail.fields && dupMail.fields.email}"; added Selvi R ZZS-NEW as Sales at Kanchipuram: ${add.status}/${g.status} (staff row: ${row && row.emp_mail_id}, mobile ${row && row.emp_mobile_no}, ${row && row.job_position} / ${row && row.emp_department}, password hashed ${row && /^\$2/.test(row.account_pass)}, source ${row && row.source}); last login ${s && s.last_login === null ? 'Never' : s && s.last_login}; offered again: ${again.some((x) => x.emp_id === 'ZZS-NEW')}; she signs in: ${asNew.status}; job title changed: ${det.status}; new password: ${pw.status}, older sessions end: ${asOld.status}`); }
 
     if (run('0.46')) { await fresh(); await setup(); await supOverWarehouse(); T('0.46', 'Nobody gives access above themselves');
       const sv = await roleOf(32);

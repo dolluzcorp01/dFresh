@@ -10,7 +10,6 @@ const books = require('./books');
 const godowns = require('./godowns');
 const approvals = require('./approvals');
 const secondAdmin = require('./second-admin');
-const auth = require('./auth');
 const { audit } = require('./audit');
 const istDates = require('../shared/istDate'); // India dates in one place (src/shared/istDate.js)
 
@@ -22,7 +21,7 @@ const WO_ST = { pending: 'Waiting for approval', posted: 'Done', rejected: 'Reje
 async function namesOf(q, ids) {
   const list = [...new Set(ids.filter(Boolean))];
   if (!list.length) return new Map();
-  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
   return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
 }
 const nm = (names, id) => (id ? names.get(id) || id : '');

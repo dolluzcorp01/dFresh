@@ -11,7 +11,6 @@ const reports = require('./reports');
 const commerceSettings = require('./commerce-settings');
 const company = require('./company');
 const csv = require('./csv');
-const auth = require('./auth');
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const num = (v) => (v === null || v === undefined ? null : Number(v));
@@ -39,7 +38,7 @@ function register({ route, tx, db, by, InputError, canDo, commerceGate }) {
   async function names(q, ids) {
     const list = [...new Set(ids.filter(Boolean))];
     if (!list.length) return new Map();
-    const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+    const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
     return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
   }
   async function firstItems(q, orderIds) {

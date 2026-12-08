@@ -184,7 +184,7 @@ async function request(q, { kind, godownId, refType = null, refId = null, target
 }
 
 // ---------------------------------------------------------------- people and the ladder
-/** every admin user as a person for the engine (name from dAdmin; someone inactive, here or in dAdmin, has left) */
+/** every admin user as a person for the engine (name from the staff table; someone inactive, here or in staff, has left) */
 async function people(q) {
   const auth = require('./auth'); // eslint-disable-line global-require
   const [rows] = await q.query(
@@ -193,7 +193,7 @@ async function people(q) {
             a.stand_in, a.leave_set_by, a.pending_add, DATE_FORMAT(CONVERT_TZ(a.left_at, '+00:00', '+05:30'), '%Y-%m-%d') AS left_on, a.left_by,
             e.emp_first_name, e.emp_last_name, e.active AS emp_active, e.deleted_time
        FROM admin_users a JOIN roles r ON r.role_id = a.role_id
-       LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = a.emp_id ORDER BY a.emp_id`
+       LEFT JOIN staff e ON e.emp_id = a.emp_id ORDER BY a.emp_id`
   );
   const out = [];
   for (const u of rows) {

@@ -11,14 +11,6 @@ const mysql = require('mysql2/promise');
 const SAFE_IDENT = /^[A-Za-z0-9_]{1,32}$/;
 // The SQL files hard-code `USE dfresh`, so any other DB_NAME would silently reset the wrong database.
 const DB_NAME = 'dfresh';
-const DADMIN_TABLES = [
-  // only the columns dFresh reads (never bank details, Aadhaar, PAN or the rest of the row)
-  ['employee', 'SELECT (emp_id, emp_first_name, emp_last_name, emp_mail_id, emp_profile_img, job_position, emp_department, account_pass, active, deleted_time)'],
-  ['login_session_revoke', 'SELECT'],
-  ['login_otp', 'SELECT, INSERT, UPDATE, DELETE'],
-  ['job_position_config', 'SELECT'], // Admin users: job title shown with the name
-  ['department_config', 'SELECT'], // Admin users: department
-];
 
 function fail(msg) {
   console.error(`db:reset refused: ${msg}`);
@@ -40,10 +32,8 @@ async function main() {
   const createAppUser = process.argv.includes('--create-app-user');
   const appUser = process.env.APP_DB_USER || (useAdmin ? process.env.DB_USER : '');
   const appPass = process.env.APP_DB_PASSWORD || (useAdmin ? process.env.DB_PASSWORD : '');
-  const dadminName = process.env.DADMIN_DB_NAME || 'dadmin';
   if (createAppUser) {
     if (!SAFE_IDENT.test(appUser || '')) fail('app user name missing (APP_DB_USER) or has unsafe characters');
-    if (!SAFE_IDENT.test(dadminName)) fail('DADMIN_DB_NAME has unsafe characters');
     if (appUser === loginUser) fail('the app user must differ from the login used for the reset');
     if (!appPass || appPass.length < 16) fail('app user password must be at least 16 characters');
   }
@@ -72,7 +62,7 @@ async function main() {
       console.log(`loaded: database/${file}`);
     }
 
-    if (createAppUser) await createLimitedUser(conn, appUser, appPass, dadminName);
+    if (createAppUser) await createLimitedUser(conn, appUser, appPass);
     else console.log('app user: SKIPPED (pass --create-app-user to create it)');
 
     const [[c]] = await conn.query(
@@ -86,36 +76,20 @@ async function main() {
          (SELECT COUNT(*) FROM ${DB_NAME}.admin_users)                           AS admin_users`
     );
     console.log('counts:', JSON.stringify(c));
+    console.log('staff: empty after a reset. Copy the people once: npm run staff:import -- --from <dAdmin database> (where it is on this server), or add the first Admin with npm run staff:add (see its header).');
   } finally {
     await conn.end();
   }
 }
 
-async function createLimitedUser(conn, appUser, appPass, dadminName) {
+async function createLimitedUser(conn, appUser, appPass) {
   // Identifiers cannot be bound as ?, so they are whitelisted by SAFE_IDENT above; the password is bound.
   const account = `'${appUser}'@'localhost'`;
   await conn.query(`CREATE USER IF NOT EXISTS ${account} IDENTIFIED BY ?`, [appPass]);
   await conn.query(`ALTER USER ${account} IDENTIFIED BY ?`, [appPass]);
   await conn.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON \`${DB_NAME}\`.* TO ${account}`);
   console.log(`app user: ${appUser}@localhost granted SELECT, INSERT, UPDATE, DELETE on ${DB_NAME}.*`);
-
-  const [dbs] = await conn.query('SHOW DATABASES LIKE ?', [dadminName]);
-  if (dbs.length === 0) {
-    console.log(`dadmin grants: SKIPPED (database "${dadminName}" not found on this server)`);
-  } else {
-    for (const [table, privs] of DADMIN_TABLES) {
-      const [t] = await conn.query(
-        'SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ?',
-        [dadminName, table]
-      );
-      if (t.length === 0) {
-        console.log(`dadmin grants: SKIPPED ${dadminName}.${table} (table not found)`);
-        continue;
-      }
-      await conn.query(`GRANT ${privs} ON \`${dadminName}\`.\`${table}\` TO ${account}`);
-      console.log(`dadmin grants: ${privs} on ${dadminName}.${table}`);
-    }
-  }
+  // phase 25: dFresh reads no other database, so there are no dAdmin grants
 }
 
 main().catch((err) => {

@@ -32,7 +32,7 @@ const WEB = process.env.WEB_URL || 'http://localhost:3000';
 // the API (dev: its own port; a production build is served by server.js on the same origin)
 const API = process.env.API_URL || (/:3000\b/.test(WEB) ? 'http://localhost:4012' : WEB);
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const DADMIN = /^[A-Za-z0-9_]{1,32}$/.test(process.env.DADMIN_DB_NAME || '') ? process.env.DADMIN_DB_NAME : 'dadmin';
+const { makeStaff, dropStaff } = require('../../tests/api/test-users'); // phase 25: temporary staff rows (no dAdmin)
 const COOKIE = process.env.ADMIN_COOKIE_NAME || 'dfresh_admin_token';
 const APP = process.env.ADMIN_APP_KEY || 'dFresh';
 const ADMIN_EMP = process.env.MENU_CHECK_ADMIN || 'DZIND002';
@@ -87,10 +87,9 @@ async function main() {
   const [[cs]] = await db.query("SELECT value FROM commerce_settings WHERE setting_key = 'commerce_enabled'");
   const commerceWas = cs ? cs.value : null;
   await db.query("UPDATE commerce_settings SET value = '1' WHERE setting_key = 'commerce_enabled'");
-  const [free] = await db.query(`SELECT e.emp_id FROM \`${DADMIN}\`.employee e WHERE e.active = 1 AND e.deleted_time IS NULL
-      AND NOT EXISTS (SELECT 1 FROM admin_users a WHERE a.emp_id = e.emp_id) ORDER BY e.emp_id LIMIT 2`);
-  if (free.length < 2) throw new Error('needs 2 active dAdmin employees who are not admin users');
-  const ROLES = [['Sales', 6, free[0].emp_id], ['Warehouse', 5, free[1].emp_id]];
+  const ROLES = [['Sales', 6, 'ZZT-MENU-SALES'], ['Warehouse', 5, 'ZZT-MENU-WAREHOUSE']];
+  await db.query("DELETE FROM admin_users WHERE emp_id IN (?) AND created_by = 'menu check'", [ROLES.map((r) => r[2])]); // a run that crashed
+  await makeStaff(db, ROLES.map((r) => r[2]), 'menu check');
   for (const [, roleId, emp] of ROLES) {
     await db.query("INSERT INTO admin_users (emp_id, role, role_id, is_active, created_by) VALUES (?, 'viewer', ?, 1, 'menu check')", [emp, roleId]);
     temp.push(emp);
@@ -241,6 +240,7 @@ async function main() {
     if (temp.length) {
       await db.query('DELETE FROM audit_log WHERE emp_id IN (?)', [temp]);
       await db.query('DELETE FROM admin_users WHERE emp_id IN (?)', [temp]);
+      await dropStaff(db, temp, 'menu check');
     }
   }
   console.log(`console / page errors: ${errors.length ? `\n  ${errors.join('\n  ')}` : '0'}`);

@@ -11,7 +11,7 @@
 //   phone, else the first contact with an e-mail, else the customer's e-mail); invoices, receipts, refunds and
 //   statements to the contacts with "gets invoices" (else the customer's e-mail); wallet mails to the customer's e-mail.
 //   Reminders (overdue, wallet expiring) are not sent to a customer who opted out of reminders; nothing else can be
-//   opted out of (an invoice always goes). Staff mails go to admin_users.notify_email, else the dAdmin e-mail.
+//   opted out of (an invoice always goes). Staff mails go to admin_users.notify_email, else the work e-mail (staff table).
 // - Every message, sent or skipped, is a notification_log row; queued / sent / failed is the state of its mail row.
 // - Daily jobs (overdue reminders every N days at most M times, wallet credit expiring, stock, follow-ups, the Admin
 //   summary) run once per India day from the hour in notify_daily_hour (notification_runs), or from "Run daily mails now".
@@ -21,7 +21,6 @@ const { siteBase } = require('../../config/urls');
 const mailer = require('./mailer');
 const commerceSettings = require('./commerce-settings');
 const permissions = require('../shared/permissions');
-const { DADMIN } = require('./auth');
 
 const db = getDBConnection(process.env.DB_NAME || 'dfresh').promise();
 const istDates = require('../shared/istDate'); // India dates in one place (src/shared/istDate.js)
@@ -153,7 +152,7 @@ async function customerRecipients(q, kind, c, order = null) {
 /** admin users (active, with a notification address) and their display names */
 async function staffUsers(q) {
   const [rows] = await q.query(`SELECT a.emp_id, a.role_id, COALESCE(a.notify_email, e.emp_mail_id) AS notify_email, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS name
-      FROM admin_users a LEFT JOIN \`${DADMIN}\`.employee e ON e.emp_id = a.emp_id WHERE a.is_active = 1 ORDER BY a.emp_id`);
+      FROM admin_users a LEFT JOIN staff e ON e.emp_id = a.emp_id WHERE a.is_active = 1 ORDER BY a.emp_id`);
   const [perms] = await q.query('SELECT role_id, section, can_view, can_create, can_edit, can_approve, can_delete FROM role_permissions');
   return rows.map((r) => ({ emp_id: r.emp_id, role_id: Number(r.role_id), email: r.notify_email, name: r.name || r.emp_id,
     perms: permissions.permsFor(Number(r.role_id), perms.filter((p) => Number(p.role_id) === Number(r.role_id))) }));
@@ -381,7 +380,7 @@ const approvalWaiting = (q, approvalId) => safely('approval', async () => {
  * phase 12b: an alert to every Super admin and Admin (an override set / applied / cancelled / stopped, an Admin marked
  * as left, leave entered for another Admin). Always queued, whatever the event switches say (it guards the company):
  * an e-mail through the outbox, and a WhatsApp copy prepared in notification_log (no provider: never sent).
- * The phone is read from dAdmin (read only).
+ * The phone is read from the staff table.
  */
 // phase 23: every admin alert is also kept for Home > Alerts (override used, someone left or back, leave for an Admin)
 const ALERT_KIND = (ref) => (/^approval /.test(ref || '') ? 'override' : /^(left|back) /.test(ref || '') ? 'staff_left' : /^leave /.test(ref || '') ? 'admin_leave' : null);
@@ -390,7 +389,7 @@ const adminAlert = (q, { subject, body, ref = null, by = 'system' }) => safely('
   if (kind) await require('./alerts').record(q, { kind, title: subject, body, ref, link: kind === 'override' ? '/admin/approvals' : '/admin/staff' }, by); // eslint-disable-line global-require
   const admins = (await staffUsers(q)).filter((u) => permissions.isAdminRole(u.role_id));
   await toStaff(q, 'admin_alert', admins, () => ({ subject, body, link: link('approvals') }), { ref, by });
-  const [phones] = admins.length ? await q.query(`SELECT emp_id, emp_mobile_no FROM \`${DADMIN}\`.employee WHERE emp_id IN (?)`, [admins.map((u) => u.emp_id)]) : [[]];
+  const [phones] = admins.length ? await q.query(`SELECT emp_id, emp_mobile_no FROM staff WHERE emp_id IN (?)`, [admins.map((u) => u.emp_id)]) : [[]];
   for (const u of admins) {
     const ph = (phones.find((x) => x.emp_id === u.emp_id) || {}).emp_mobile_no || null;
     await q.query(

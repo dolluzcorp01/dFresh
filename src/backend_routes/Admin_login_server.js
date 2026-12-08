@@ -2,8 +2,8 @@
 // Settings two_step_login (read at every sign-in, so a change applies to the next sign-in only; open sessions keep
 // their 8 hours): 'on' (also when the row is missing) = password + e-mailed code as below; 'off' = a correct
 // password starts the session at once (data.signedIn), no code and no mail.
-// 1. POST /admin/login { email, password }: dadmin.employee (active, not deleted) + bcrypt, and the emp_id must be an
-//    active dfresh.admin_users row. Two-step on: a 6-digit code is bcrypt-hashed into dadmin.login_otp (app_key dFresh, one
+// 1. POST /admin/login { email, password }: the staff table (active, not left) + bcrypt, and the emp_id must be an
+//    active admin_users row (phase 25: dFresh's own records, no dAdmin). Two-step on: a 6-digit code is bcrypt-hashed into login_otp (app_key dFresh, one
 //    row per employee, 10 min, 5 tries) and e-mailed through the outbox AT ONCE; a challenge cookie is set.
 //    The answer says whether the mail really went out (data.mail 'sent' | 'off' | 'failed'). Production: a code
 //    that could not be sent is a 503 and the code step never opens. Outside production the code step opens
@@ -149,7 +149,7 @@ async function issueCode(emp) {
     return { ok: false, message: NOT_SENT };
   }
   await db.query(
-    `INSERT INTO \`${auth.DADMIN}\`.login_otp (app_key, emp_id, email, otp_hash, expires_at, attempts)
+    `INSERT INTO login_otp (app_key, emp_id, email, otp_hash, expires_at, attempts)
      VALUES (?, ?, ?, ?, NOW() + INTERVAL ? MINUTE, 0)
      ON DUPLICATE KEY UPDATE email = VALUES(email), otp_hash = VALUES(otp_hash), expires_at = VALUES(expires_at), attempts = 0`,
     [auth.APP_KEY, emp.emp_id, emp.emp_mail_id, await bcrypt.hash(code, 10), CODE_MIN]
@@ -172,7 +172,7 @@ async function login(req, res) {
   try {
     // any employee with this e-mail (also an inactive one): the lock is per account, whoever types the e-mail
     const [[known]] = await db.query(
-      `SELECT emp_id FROM \`${auth.DADMIN}\`.employee WHERE LOWER(emp_mail_id) = ? AND deleted_time IS NULL LIMIT 1`, [email]
+      `SELECT emp_id FROM staff WHERE LOWER(emp_mail_id) = ? AND deleted_time IS NULL LIMIT 1`, [email]
     );
     const account = (known ? known.emp_id : email).slice(0, 80);
     const knownId = known ? known.emp_id : null;
@@ -186,7 +186,7 @@ async function login(req, res) {
     }
     const [[emp]] = await db.query(
       `SELECT emp_id, emp_first_name, emp_last_name, emp_mail_id, account_pass
-         FROM \`${auth.DADMIN}\`.employee WHERE LOWER(emp_mail_id) = ? AND deleted_time IS NULL AND active = 1 LIMIT 1`,
+         FROM staff WHERE LOWER(emp_mail_id) = ? AND deleted_time IS NULL AND active = 1 LIMIT 1`,
       [email]
     );
     const ok = await passwordMatches(password, emp && emp.account_pass, emp);
@@ -223,14 +223,14 @@ router.post('/admin/login/verify', async (req, res) => {
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   try {
     const [[row]] = await db.query(
-      `SELECT otp_hash, attempts, expires_at > NOW() AS live FROM \`${auth.DADMIN}\`.login_otp WHERE app_key = ? AND emp_id = ?`,
+      `SELECT otp_hash, attempts, expires_at > NOW() AS live FROM login_otp WHERE app_key = ? AND emp_id = ?`,
       [auth.APP_KEY, challenge.sub]
     );
     if (!row || !Number(row.live)) return expired(res);
     if (row.attempts >= CODE_TRIES) return expired(res, 'Too many wrong codes. Sign in again to get a new one.');
     if (!/^\d{6}$/.test(code) || !(await bcrypt.compare(code, row.otp_hash))) {
       await db.query(
-        `UPDATE \`${auth.DADMIN}\`.login_otp SET attempts = attempts + 1 WHERE app_key = ? AND emp_id = ?`,
+        `UPDATE login_otp SET attempts = attempts + 1 WHERE app_key = ? AND emp_id = ?`,
         [auth.APP_KEY, challenge.sub]
       );
       const left = CODE_TRIES - row.attempts - 1;
@@ -239,7 +239,7 @@ router.post('/admin/login/verify', async (req, res) => {
     }
     const [[user]] = await db.query('SELECT role FROM admin_users WHERE emp_id = ? AND is_active = 1', [challenge.sub]);
     if (!user) return expired(res, 'This account can no longer sign in to dFresh admin.');
-    await db.query(`DELETE FROM \`${auth.DADMIN}\`.login_otp WHERE app_key = ? AND emp_id = ?`, [auth.APP_KEY, challenge.sub]);
+    await db.query(`DELETE FROM login_otp WHERE app_key = ? AND emp_id = ?`, [auth.APP_KEY, challenge.sub]);
     auth.startSession(res, challenge.sub);
     await audit(null, { empId: challenge.sub, action: 'login', entity: 'admin_user', entityId: challenge.sub });
     return res.json({ success: true, data: { emp_id: challenge.sub, role: user.role } });
@@ -254,7 +254,7 @@ router.post('/admin/login/resend', async (req, res) => {
   if (!challenge) return expired(res, 'This sign-in timed out. Sign in again to get a new code.');
   try {
     const [[row]] = await db.query(
-      `SELECT TIMESTAMPDIFF(SECOND, expires_at - INTERVAL ? MINUTE, NOW()) AS age FROM \`${auth.DADMIN}\`.login_otp
+      `SELECT TIMESTAMPDIFF(SECOND, expires_at - INTERVAL ? MINUTE, NOW()) AS age FROM login_otp
         WHERE app_key = ? AND emp_id = ?`,
       [CODE_MIN, auth.APP_KEY, challenge.sub]
     );
@@ -269,7 +269,7 @@ router.post('/admin/login/resend', async (req, res) => {
       return res.status(429).json({ success: false, message: 'Too many new codes. Wait 15 minutes and sign in again.' });
     }
     const [[emp]] = await db.query(
-      `SELECT e.emp_id, e.emp_first_name, e.emp_mail_id FROM \`${auth.DADMIN}\`.employee e
+      `SELECT e.emp_id, e.emp_first_name, e.emp_mail_id FROM staff e
          JOIN admin_users a ON a.emp_id = e.emp_id AND a.is_active = 1
         WHERE e.emp_id = ? AND e.deleted_time IS NULL AND e.active = 1`,
       [challenge.sub]
@@ -296,7 +296,7 @@ router.post('/admin/logout', (req, res) => {
 router.get('/admin/me', auth.requireAuth, async (req, res) => {
   try {
     const [[emp]] = await db.query(
-      `SELECT emp_first_name, emp_last_name FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ?`, [req.admin.emp_id]
+      `SELECT emp_first_name, emp_last_name FROM staff WHERE emp_id = ?`, [req.admin.emp_id]
     );
     const name = emp ? [emp.emp_first_name, emp.emp_last_name].filter(Boolean).join(' ') : req.admin.emp_id;
     // Commerce settings commerce_enabled: the admin shows the Commerce menus only while it is on
@@ -338,10 +338,10 @@ const switchCodes = new Map(); // emp_id -> { hash, expires, tries }
 
 async function sendSwitchCode(empId) {
   const [[emp]] = await db.query(
-    `SELECT emp_id, emp_first_name, emp_mail_id FROM \`${auth.DADMIN}\`.employee
+    `SELECT emp_id, emp_first_name, emp_mail_id FROM staff
       WHERE emp_id = ? AND deleted_time IS NULL AND active = 1`, [empId]
   );
-  if (!emp || !EMAIL.test(emp.emp_mail_id || '')) return { ok: false, message: 'Your dAdmin record has no e-mail address, so no code can be sent. Two-step sign-in stays off.' };
+  if (!emp || !EMAIL.test(emp.emp_mail_id || '')) return { ok: false, message: 'Your staff record has no e-mail address, so no code can be sent. Two-step sign-in stays off.' };
   const { code, r, mailId } = await mailCode(emp);
   if (r.status !== 'sent') {
     await dropCodeMail(mailId, r);

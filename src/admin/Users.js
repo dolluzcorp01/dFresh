@@ -1,13 +1,15 @@
 // Admin > Users and security > Staff (spec F 11, admin; phase 12a), as v23: one row per person (role, godowns, what they
-// sign up to, driver, state with leave and stand-in). Add staff opens a panel: an active dAdmin employee (search by name
-// or emp_id), a role, the godowns they work at. A click on a person opens their panel: role, personal approval limit
+// sign up to, driver, state with leave and stand-in). Add staff opens a panel: a new person (emp_id, name, work e-mail,
+// mobile, job title, department, a first password) or someone already in dFresh staff, a role, the godowns they work at.
+// Phase 25: dFresh keeps its own staff records (no dAdmin): the panel edits a person's details and sets a new password.
+// A click on a person opens their panel: role, personal approval limit
 // (or the role's), the godowns they work at (every godown, later ones too, or a list), leave with a stand-in (the
 // stand-in list says who cannot stand in, and why), the notification e-mail, deactivate / reactivate (asked first). The
 // server keeps the rules (foundation.js): nobody changes their own row (their own leave excepted), the Super admin's
 // row is never changed, only the Super admin changes an Admin, nobody gives more than they have, there is always at
-// least one active Admin, and someone inactive in dAdmin cannot sign in.
-// emp_id is a string like DZIND148 (never a number). Staff notification mails (phase 10) go to the dAdmin e-mail, or to
-// the notification e-mail set here (Change, then Save; empty = back to the dAdmin e-mail; audited).
+// least one active Admin, and someone whose staff record is inactive cannot sign in.
+// emp_id is a string like DZIND148 (never a number). Staff notification mails (phase 10) go to the work e-mail, or to
+// the notification e-mail set here (Change, then Save; empty = back to the work e-mail; audited).
 // Phase 12b: adding or bringing back someone who can sign, a wider role, limit or godown scope waits for a second Admin
 // (the person stays as they were; a new one stays inactive with "Waiting for a second Admin"): the server answers
 // `waiting` and each message shows as a warn toast. Someone marked as left shows when.
@@ -46,12 +48,12 @@ export default function Users() {
     <section>
       <PageHead sub="Everyone with a login"
         actions={canAdd && <button type="button" className="a-btn" onClick={() => setOpen('add')}><LIcon name="plus" size="sm" />Add staff</button>}
-        rules={['People come from dAdmin', 'Godown scope on every person', 'Role limit, with a personal override', 'Who can sign waits for a second Admin', 'Leaving blocks login at once']} />
+        rules={['Own staff records', 'Godown scope on every person', 'Role limit, with a personal override', 'Who can sign waits for a second Admin', 'Leaving blocks login at once']} />
       <p className="a-lead">Each person has one role (<Link to="/admin/roles">Roles</Link>); a personal limit beats the role&apos;s. Nobody changes their own row, only the Super admin changes an Admin, and nobody gives more than they have.</p>
       {act.note}
       <Loading state={list}>
         <div className="a-listcard">
-          <div className="a-countline"><b>{rows.length}</b> {rows.length === 1 ? 'person' : 'people'} · login comes from dAdmin, so nobody has a second password · click a row to open it</div>
+          <div className="a-countline"><b>{rows.length}</b> {rows.length === 1 ? 'person' : 'people'} · they sign in with their work e-mail and password · click a row to open it</div>
           <Table label="Staff" rows={rows} rowKey={(u) => u.emp_id} onRowClick={(u) => setOpen(u.emp_id)} rowClass={(u) => (u.is_active ? '' : 'a-off')}
             columns={[
               { key: 'name', label: 'Person', render: (u) => (
@@ -60,8 +62,8 @@ export default function Users() {
                   <span>
                     <b>{u.name || u.emp_id}{u.emp_id === me.emp_id && <span className="a-muted"> (you)</span>}</b>
                     <small>{u.emp_id}</small>
-                    {u.left_company && <span className="a-warnbadge a-leftbadge" title="Inactive in dAdmin: cannot sign in">Left the company</span>}
-                    {u.not_in_dadmin && <span className="a-warnbadge a-leftbadge" title="No dAdmin employee with this emp_id">Not in dAdmin</span>}
+                    {u.left_company && <span className="a-warnbadge a-leftbadge" title="Staff record inactive: cannot sign in">Left the company</span>}
+                    {u.no_staff_record && <span className="a-warnbadge a-leftbadge" title="No staff record with this emp_id: cannot sign in">No staff record</span>}
                   </span>
                 </span>
               ) },
@@ -108,11 +110,18 @@ function stateCell(u, x) {
   );
 }
 
-/** Add staff: an active dAdmin employee, a role, and the godowns they work at (default: where the adder works) */
+const NEW_PERSON = { emp_id: '', first_name: '', last_name: '', email: '', mobile: '', job_position: '', department: '', password: '' };
+/** Add staff: a new person (their details and a first password) or someone already in dFresh staff, a role, and the
+ * godowns they work at (default: where the adder works) */
 function AddStaffDrawer({ roles, me, meta, onClose, onSaved }) {
   const act = useAction();
   const toast = useToast();
-  const [pick, setPick] = useState(null);
+  const [mode, setMode] = useState('new'); // new | existing
+  const [person, setPerson] = useState(NEW_PERSON);
+  const [picked, setPicked] = useState(null);
+  const pick = mode === 'existing' ? picked
+    : (person.emp_id.trim() && person.first_name.trim() ? { emp_id: person.emp_id.trim(), name: `${person.first_name} ${person.last_name}`.trim() } : null);
+  const fe = (k) => act.fields && (act.fields[k] || act.fields[`person.${k}`]);
   const [role, setRole] = useState('3'); // Viewer (read only) until another is chosen
   const mineAll = meta.me.godowns === 'ALL';
   const [all, setAll] = useState(mineAll);
@@ -120,7 +129,7 @@ function AddStaffDrawer({ roles, me, meta, onClose, onSaved }) {
   const roleOf = (id) => roles.find((r) => String(r.role_id) === String(id));
   const tick = (id, on) => setGs((x) => (on ? [...x, id].sort((a, b) => a - b) : x.filter((y) => y !== id)));
   const add = () => act.run(async () => {
-    const out = await api.send('POST', '/users', { emp_id: pick.emp_id, role_id: Number(role) });
+    const out = await api.send('POST', '/users', { emp_id: pick.emp_id, role_id: Number(role), ...(mode === 'new' ? { person: { ...person, emp_id: undefined } } : {}) });
     const waits = toastWaiting(toast, out && out.waiting);
     const done = `${pick.name} ${waits ? 'added, waiting for a second Admin,' : 'added'} as ${(roleOf(role) || {}).name || 'the chosen role'}`;
     // the server gives a new person the adder's godowns; anything else is a second step on the person
@@ -134,11 +143,16 @@ function AddStaffDrawer({ roles, me, meta, onClose, onSaved }) {
     }
   });
   return (
-    <Drawer title="Add staff" sub="From dAdmin: they sign in with their dAdmin e-mail and password" onClose={onClose} dirty={Boolean(pick)}
+    <Drawer title="Add staff" sub="They sign in with their work e-mail and the password set here" onClose={onClose} dirty={Boolean(pick)}
       footer={<button type="button" className="a-btn" disabled={act.busy || !pick || (!all && !gs.length)} onClick={add}>Add</button>}>
       {act.note}
+      <div className="a-chkgrid">
+        <label className="a-check"><input type="radio" name="add-mode" checked={mode === 'new'} onChange={() => setMode('new')} /> A new person</label>
+        <label className="a-check"><input type="radio" name="add-mode" checked={mode === 'existing'} onChange={() => setMode('existing')} /> Someone already in dFresh staff (access removed before)</label>
+      </div>
+      {mode === 'new' && <PersonFields value={person} onChange={setPerson} fe={fe} withId withPassword />}
       <div className="a-addstaff">
-        <EmployeePicker value={pick} onChange={setPick} />
+        {mode === 'existing' && <EmployeePicker value={picked} onChange={setPicked} />}
         <label className="a-field"><span>Role</span>
           <select value={role} onChange={(e) => setRole(e.target.value)}>{giveable(roles, me).map((r) => <option key={r.role_id} value={r.role_id}>{r.name}</option>)}</select>
           <small className="a-hint">{(roleOf(role) || {}).description}</small>
@@ -257,17 +271,7 @@ function StaffDrawer({ person: p, user, meta, roles, onClose, onSaved, onChanged
           </div>
         </div>
       )}
-      {p.dadmin && (
-        <div className="a-dadmin">
-          <h3>From dAdmin, read only</h3>
-          <dl className="a-kv a-kvs">
-            <dt>Employee ID</dt><dd><code>{p.emp_id}</code></dd>
-            <dt>E-mail</dt><dd>{p.dadmin.email || '-'}</dd>
-            <dt>Phone</dt><dd>{p.dadmin.phone || '-'}</dd>
-            <dt>Last login</dt><dd>{p.last_login || 'Never'}</dd>
-          </dl>
-        </div>
-      )}
+      <PersonPanel p={p} user={user} self={self} canEdit={canEdit && (self || !p.locked)} onChanged={onChanged} />
       <h3>Role and limit</h3>
       <div className="a-grid2">
         <Field def={{ name: 'role', label: 'Role', type: 'select', allowEmpty: false, locked, options: giveable(roles, meta.me, p.role_id).map((r) => ({ value: String(r.role_id), label: r.name })) }}
@@ -311,13 +315,13 @@ function StaffDrawer({ person: p, user, meta, roles, onClose, onSaved, onChanged
   );
 }
 
-/** the address staff notifications go to: the dAdmin e-mail unless another one is set */
+/** the address staff notifications go to: the work e-mail unless another one is set */
 function NotifyMail({ u, canEdit, act, onSaved }) {
   const [v, setV] = useState(null); // null = not editing
   const save = () => act.run(async () => {
     await api.send('PUT', `/users/${encodeURIComponent(u.emp_id)}`, { notify_email: v });
     setV(null); onSaved();
-  }, `${u.name || u.emp_id}: notifications to ${v.trim() || 'the dAdmin e-mail'}`);
+  }, `${u.name || u.emp_id}: notifications to ${v.trim() || 'the work e-mail'}`);
   if (v === null) {
     return (
       <small className="a-muted a-person-sub">Notifications: {u.notify_email || 'this e-mail'}
@@ -333,7 +337,7 @@ function NotifyMail({ u, canEdit, act, onSaved }) {
   );
 }
 
-// Type a name or emp_id: active dAdmin employees who are not admin users yet (photo / initials, name, emp_id, job title,
+// Type a name or emp_id: people in dFresh staff who have no access now (photo / initials, name, emp_id, job title,
 // department). Keyboard: Up / Down, Enter picks, Esc closes.
 function EmployeePicker({ value, onChange }) {
   const [q, setQ] = useState('');
@@ -371,7 +375,7 @@ function EmployeePicker({ value, onChange }) {
 
   return (
     <div className="a-field a-emppick" ref={boxRef}>
-      <span id="emp-pick-l">Employee (from dAdmin)</span>
+      <span id="emp-pick-l">Person (from dFresh staff)</span>
       {value ? (
         <div className="a-emppick-chosen">
           <Avatar name={value.name} photo={value.photo} size={28} />
@@ -397,6 +401,93 @@ function EmployeePicker({ value, onChange }) {
           ))}
           {!items.length && <li className="a-ps-none" role="presentation">{loading ? 'Searching...' : 'No active employee matches (or they are already a user).'}</li>}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** a person's details (phase 25: dFresh's own staff record). withId: the emp_id box; withPassword: a first password */
+function PersonFields({ value: v, onChange, fe, withId = false, withPassword = false, disabled = false }) {
+  const f = (name, label, extra = {}) => (
+    <Field def={{ name, label, error: fe(name), ...extra }} value={v[name]} disabled={disabled} onChange={(x) => onChange({ ...v, [name]: x ?? '' })} />
+  );
+  return (
+    <div className="a-grid2 a-personfields">
+      {withId && f('emp_id', 'Employee ID', { required: true, help: 'Like DZIND151. Fixed once added.' })}
+      {f('first_name', 'First name', { required: true })}
+      {f('last_name', 'Last name')}
+      {f('email', 'Work e-mail', { required: true, help: 'They sign in with it; sign-in codes go here.' })}
+      {f('mobile', 'Mobile', { help: '10 digits' })}
+      {f('job_position', 'Job title')}
+      {f('department', 'Department')}
+      {withPassword && f('password', 'First password', { required: true, type: 'password', help: 'At least 10 characters, letters and numbers. Tell them in person; they can change it.' })}
+    </div>
+  );
+}
+
+/** the person's own record: details (Edit), last login, and a new password (signs them out everywhere) */
+function PersonPanel({ p, user, self, canEdit, onChanged }) {
+  const act = useAction();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const c = p.contact || {};
+  const [edit, setEdit] = useState(null); // the form while editing
+  const [pw, setPw] = useState(null); // { current_password, password } while setting a password
+  const fe = (k) => act.fields && act.fields[k];
+  const openEdit = () => act.run(async () => {
+    const d = await api.get(`/users/${encodeURIComponent(p.emp_id)}/details`);
+    setEdit({ first_name: d.first_name || '', last_name: d.last_name || '', email: d.email || '', mobile: d.mobile || '', job_position: d.job_position || '', department: d.department || '' });
+  });
+  const saveEdit = () => act.run(async () => {
+    const r = await api.send('PUT', `/users/${encodeURIComponent(p.emp_id)}/details`, edit);
+    setEdit(null);
+    toast('good', r.changed.length ? 'Details saved' : 'Nothing changed');
+    onChanged();
+  });
+  const savePw = async () => {
+    if (!(await confirm({ title: `Set a new password for ${p.name}?`, message: self ? 'You are signed out everywhere, this browser too, and sign in again with the new password.' : 'They are signed out everywhere and sign in with the new password. Tell them in person.', action: 'Set password' }))) return;
+    act.run(async () => {
+      const r = await api.send('POST', `/users/${encodeURIComponent(p.emp_id)}/password`, pw);
+      setPw(null);
+      if (r.self) { window.location.assign('/admin'); return; }
+      toast('good', 'New password set; they were signed out everywhere');
+    });
+  };
+  return (
+    <div className="a-staffrec">
+      <h3>Staff record</h3>
+      {act.note}
+      {!edit ? (
+        <dl className="a-kv a-kvs">
+          <dt>Employee ID</dt><dd><code>{p.emp_id}</code></dd>
+          <dt>Work e-mail</dt><dd>{c.email || '-'}</dd>
+          <dt>Mobile</dt><dd>{c.phone || '-'}</dd>
+          <dt>Job title</dt><dd>{(user && user.designation) || '-'}</dd>
+          <dt>Department</dt><dd>{(user && user.department) || '-'}</dd>
+          <dt>Last login</dt><dd>{p.last_login || 'Never'}</dd>
+        </dl>
+      ) : (
+        <>
+          <PersonFields value={edit} onChange={setEdit} fe={fe} disabled={act.busy} />
+          <div className="a-racts">
+            <button type="button" className="a-btn a-btn-ghost" disabled={act.busy} onClick={() => setEdit(null)}>Cancel</button>
+            <button type="button" className="a-btn" disabled={act.busy} onClick={saveEdit}>Save details</button>
+          </div>
+        </>
+      )}
+      {pw && (
+        <div className="a-grid2 a-personfields">
+          {self && <Field def={{ name: 'current_password', label: 'Your current password', type: 'password', error: fe('current_password') }} value={pw.current_password} onChange={(x) => setPw({ ...pw, current_password: x || '' })} />}
+          <Field def={{ name: 'password', label: 'New password', type: 'password', error: fe('password'), help: 'At least 10 characters, letters and numbers.' }} value={pw.password} onChange={(x) => setPw({ ...pw, password: x || '' })} />
+        </div>
+      )}
+      {canEdit && !edit && (
+        <div className="a-racts">
+          {!pw && <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={act.busy} onClick={openEdit}>Edit details</button>}
+          {!pw && <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={act.busy} onClick={() => setPw({ current_password: '', password: '' })}>Set a new password</button>}
+          {pw && <button type="button" className="a-btn a-btn-ghost" disabled={act.busy} onClick={() => setPw(null)}>Cancel</button>}
+          {pw && <button type="button" className="a-btn" disabled={act.busy || !pw.password} onClick={savePw}>Set password</button>}
+        </div>
       )}
     </div>
   );

@@ -171,7 +171,8 @@ export function Field({ def, value, onChange, disabled }) {
   } else if (def.type === 'textarea') {
     control = <textarea {...common} rows={def.rows || 3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   } else {
-    control = <input type={['number', 'time', 'date'].includes(def.type) ? def.type : 'text'} step={def.step || 'any'} min={def.min} max={def.max} {...common} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+    control = <input type={['number', 'time', 'date', 'password'].includes(def.type) ? def.type : 'text'} step={def.step || 'any'} min={def.min} max={def.max} {...common}
+      {...(def.type === 'password' ? { autoComplete: 'new-password' } : {})} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   }
   return (
     <label className={`a-field${def.type === 'bool' ? ' a-check' : ''}${def.wide ? ' a-wide' : ''}${def.error ? ' a-err' : ''}`} htmlFor={id}>

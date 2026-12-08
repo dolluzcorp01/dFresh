@@ -118,7 +118,7 @@ export default function NotifyEvents({ d, reload }) {
           </table></div>
         )}
       </div>
-      <p className="a-muted">Staff mails go to each user&apos;s notification e-mail (Admin &gt; Users and security &gt; <Link to="/admin/users">Staff</Link>; empty = their dAdmin e-mail).</p>
+      <p className="a-muted">Staff mails go to each user&apos;s notification e-mail (Admin &gt; Users and security &gt; <Link to="/admin/users">Staff</Link>; empty = their work e-mail).</p>
     </>
   );
 }

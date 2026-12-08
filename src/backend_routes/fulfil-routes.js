@@ -7,7 +7,6 @@ const delivery = require('./delivery');
 const godowns = require('./godowns');
 const pricing = require('./pricing');
 const { audit } = require('./audit');
-const auth = require('./auth');
 
 const SKU_NAME = 'COALESCE(t.name, pt.name, s.product_id)';
 const SKU_JOIN = `JOIN products p ON p.product_id = s.product_id
@@ -31,7 +30,7 @@ function register({ route, tx, db, by, InputError, canDo, commerceGate }) {
   async function names(q, ids) {
     const list = [...new Set(ids.filter(Boolean))];
     if (!list.length) return new Map();
-    const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+    const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
     return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
   }
   const ORD = `o.order_no, DATE_FORMAT(CONVERT_TZ(o.created_at, '+00:00', '+05:30'), '%Y-%m-%d') AS order_day, o.godown_id, g.name AS godown, o.status, o.delivery_kind, o.cartons, o.weight_kg, o.packed_at, o.payment_terms, o.amount_due, o.total, o.ship_name, o.ship_address, o.ship_town, o.ship_pincode,

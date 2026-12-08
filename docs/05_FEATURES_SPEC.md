@@ -277,8 +277,8 @@ Both fetch `GET /legal/:page` (cached in memory per page and language).
 
 ---------------------------------------------------------------------------------------------------
 ## F. Admin console (`/admin`, lazy chunk, noindex)
-Login: e-mail + password checked against `dadmin.employee` (bcrypt `account_pass`, not deleted), then an
-e-mailed 6-digit code stored hashed in `dadmin.login_otp` with `app_key = 'dFresh'` (attempt limit, expiry),
+Login: e-mail + password checked against dFresh's own `staff` table (bcrypt `account_pass`, active, not left; phase 25),
+then an e-mailed 6-digit code stored hashed in `login_otp` with `app_key = 'dFresh'` (attempt limit, expiry),
 exactly like Inside D. Only emp_ids in `dfresh.admin_users` (active) may enter. Cookie `dfresh_admin_token`
 (httpOnly, Secure + SameSite in prod). Roles: `admin` (everything), `editor` (content, not users/settings),
 `viewer` (read-only, leads read). Every write -> `audit_log` and busts the content cache.

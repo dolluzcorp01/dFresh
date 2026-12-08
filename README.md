@@ -19,8 +19,9 @@ Phase task files are in `docs/claude-tasks/` (finished ones in `docs/claude-task
      `db:reset` creates the user with it.
    - `IP_HASH_SALT`: a long random string.
 3. `npm run db:reset` - drops and recreates `dfresh`, loads `database/01_schema.sql` + `02_seed.sql`,
-   creates `dfresh_app` with SELECT/INSERT/UPDATE/DELETE on `dfresh.*`, and adds the `dadmin` grants when a
-   local `dadmin` database exists. Refuses when `NODE_ENV=production`.
+   creates `dfresh_app` with SELECT/INSERT/UPDATE/DELETE on `dfresh.*` (dFresh reads no other database). Refuses when
+   `NODE_ENV=production`. The staff table is empty after a reset: copy the people once with
+   `npm run staff:import -- --from dadmin` (local dAdmin copy, read only) or add the first Admin with `npm run staff:add`.
 4. `npm run media:sync` - copies `assets/` into `media/` (not in git) and builds the 400 / 800 image sizes.
 5. Start the two servers (Inside D pattern), in two terminals:
    - Backend: `node server.js` (or F5 in VS Code, "Run Backend" in `.vscode/launch.json`) - API on

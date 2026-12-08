@@ -129,11 +129,10 @@ async function ledger(q, godowns, f = {}) {
     where.push(`(m.sku_code LIKE ? OR m.ref_id LIKE ? OR m.note LIKE ? OR b.batch_no LIKE ? OR m.move_type LIKE ? OR TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) LIKE ?)`);
     p.push(like, like, like, like, like, like);
   }
-  const auth = require('./auth'); // eslint-disable-line global-require
-  const [[c]] = await q.query(`SELECT COUNT(*) AS n FROM stock_movements m LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = m.emp_id WHERE ${where.join(' AND ')}`, p);
+  const [[c]] = await q.query(`SELECT COUNT(*) AS n FROM stock_movements m LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN staff e ON e.emp_id = m.emp_id WHERE ${where.join(' AND ')}`, p);
   const [rows] = await q.query(`SELECT m.move_id, m.created_at, m.sku_code, m.location_id AS godown_id, g.name AS godown, m.stock_kind, m.move_type, m.delta, b.batch_no, m.unit_cost, m.ref_type, m.ref_id, m.note, m.emp_id,
       TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS who
-      FROM stock_movements m JOIN locations g ON g.location_id = m.location_id LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN \`${auth.DADMIN}\`.employee e ON e.emp_id = m.emp_id
+      FROM stock_movements m JOIN locations g ON g.location_id = m.location_id LEFT JOIN batches b ON b.batch_id = m.batch_id LEFT JOIN staff e ON e.emp_id = m.emp_id
       WHERE ${where.join(' AND ')} ORDER BY m.created_at DESC, m.move_id DESC LIMIT ?`, [...p, f.limit || 200]);
   return { total: Number(c.n), rows: rows.map((r) => ({ move_id: r.move_id, at: r.created_at, sku_code: r.sku_code, godown: r.godown, shelf: r.stock_kind, shelf_label: stock.KIND_LABEL[r.stock_kind],
     batch_no: r.batch_no || '-', qty: r3(r.delta), what: stock.MOVE_LABEL[r.move_type] || r.move_type, doc: r.ref_id ? `${r.ref_type === 'write_off' ? 'WO-' : r.ref_type === 'count' ? 'ST-' : ''}${r.ref_id}` : '-',
@@ -341,8 +340,7 @@ async function receiveTransfer(q, id, recv, empId, admin) {
   return { short, approval_id: aid, message: msg, loss_value: lossValue };
 }
 async function nameOf(q, empId) {
-  const auth = require('./auth'); // eslint-disable-line global-require
-  const [[e]] = await q.query(`SELECT TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS n FROM \`${auth.DADMIN}\`.employee WHERE emp_id = ?`, [empId]);
+  const [[e]] = await q.query(`SELECT TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS n FROM staff WHERE emp_id = ?`, [empId]);
   return (e && e.n) || empId;
 }
 /** the packs of a transfer short on a Disputed shelf (the receiver's, or the sender's after a rejected loss), per batch */

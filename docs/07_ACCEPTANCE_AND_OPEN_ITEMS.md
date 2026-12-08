@@ -32,7 +32,7 @@
 | 5 | GA4 measurement id + Search Console access | Dolluz | analytics |
 | 6 | Google Sheet + service account for leads | Dolluz | sheet sync (outbox keeps rows meanwhile) |
 | 7 | Verified SendGrid sender for dFresh mail: `mail_from` = `connect@dolluzcorp.com` (owner, Phase 6). Confirm it is verified in SendGrid + the production API key; first real test send only to the approved test inbox | Dolluz IT | all e-mail |
-| 8 | Register app_key `dFresh` in dAdmin. Checked 2026-10-10: not in `dadmin.login_app_config` or `app_visibility`. Sign-in does NOT need it (dFresh uses login_otp + login_session_revoke, free-text app_key); the rows only make dFresh show in dAdmin's screens. SQL in deploy/DEPLOY.md section 3 | Pavithran | none (dAdmin screens) |
+| 8 | Closed 8 Dec 2026 (phase 25): dFresh no longer uses dAdmin at all (own staff, sign-in codes and session revokes), so nothing needs registering there | Pavithran | none |
 | 9 | Native-speaker review of all Tamil and Hindi text | Dolluz | go-live |
 | 10 | Approve About copy, Quality-check wording, Privacy and Terms drafts | Director | go-live |
 | 11 | ~~Approve or drop the funky / neon / rainbow banners (seeded inactive)~~ DONE: Director approved all banners, 13 Oct 2026 (migration `20261013_all_banners_active.sql`, all 11 active) | Director | - |

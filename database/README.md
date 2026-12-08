@@ -22,17 +22,11 @@ Or run `npm run db:reset`, which does all of it (local only, refuses when `NODE_
 
 Create an app user. Production MUST use this limited user, never root. Locally,
 `npm run db:reset -- --create-app-user` runs the same steps (user from `APP_DB_USER` / `APP_DB_PASSWORD`,
-`dadmin` grants only when that database and table exist):
+no other database):
 ```sql
 CREATE USER 'dfresh_app'@'localhost' IDENTIFIED BY '<strong password>';
 GRANT SELECT, INSERT, UPDATE, DELETE ON dfresh.* TO 'dfresh_app'@'localhost';
--- dadmin.employee: only the columns dFresh reads (never bank details, Aadhaar, PAN or the rest of the row)
-GRANT SELECT (emp_id, emp_first_name, emp_last_name, emp_mail_id, emp_profile_img, job_position, emp_department,
-              account_pass, active, deleted_time) ON dadmin.employee TO 'dfresh_app'@'localhost';
-GRANT SELECT ON dadmin.login_session_revoke TO 'dfresh_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON dadmin.login_otp TO 'dfresh_app'@'localhost';
-GRANT SELECT ON dadmin.job_position_config TO 'dfresh_app'@'localhost';  -- Admin users: job title (optional)
-GRANT SELECT ON dadmin.department_config TO 'dfresh_app'@'localhost';    -- Admin users: department (optional)
+-- phase 25: dFresh reads no other database (no dAdmin grants): staff, sign-in codes and session revokes are its own tables
 ```
 
 ## Source of truth

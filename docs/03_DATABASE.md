@@ -93,4 +93,7 @@ submits in Phase 6: 20 unique, consecutive refs.
   only on the map becomes an inactive area) and `towns` / `town_translations` are dropped; `menu_links` (the 5 links of the
   old navLinks.js + `range` in the footer) and `visit_cards` (Office and Godown, from `c_office`/`c_godown` texts); 1 key `c_phone_l`).
 - `01_schema.sql` is for a fresh database only (it adds one FK with ALTER at the end).
-- The dAdmin database (`dadmin`) is read-only from dFresh except `login_otp` rows for app_key `dFresh`.
+- dFresh reads no other database (phase 25). `staff` holds the people who sign in (emp_id, names, work e-mail, mobile,
+  photo, bcrypt `account_pass`, job title and department as text, active / `deleted_time`); `login_otp` the hashed
+  sign-in codes; `login_session_revoke` "sign out everywhere" (UTC). Today's people were copied once from dAdmin with
+  `npm run staff:import` (read only there); new people are added on Admin > Users and security > Staff.

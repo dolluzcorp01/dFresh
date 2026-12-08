@@ -25,7 +25,6 @@ const tax = require('./tax');
 const company = require('./company');
 const godownsLib = require('./godowns');
 const permissions = require('../shared/permissions');
-const { DADMIN } = require('./auth');
 const { LABEL_GROUP } = require('./text-groups');
 
 const STATUS = { draft: 'Draft', active: 'Active', hidden: 'Hidden from website', discontinued: 'Discontinued', archived: 'Archived' };
@@ -320,7 +319,7 @@ function register({ route, tx, db, by, InputError, canDo }) {
         ORDER BY audit_id DESC LIMIT 60`, [id, `${id} %`, skus.length ? skus.map((s) => s.sku_code) : ['']]);
     const auditLib = require('./audit');
     const whoIds = [...new Set(hist.map((h) => h.emp_id))];
-    const [names] = whoIds.length ? await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${DADMIN}\`.employee WHERE emp_id IN (?)`, [whoIds]) : [[]];
+    const [names] = whoIds.length ? await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [whoIds]) : [[]];
     const nameOf = new Map(names.map((n) => [n.emp_id, n.name]));
     const featured = (await q.query('SELECT product_id, featured_order FROM products WHERE is_featured = 1 AND product_id <> ?', [id]))[0];
     const [[waitBack]] = await q.query("SELECT approval_id FROM approvals WHERE kind = 'rule_change' AND status = 'pending' AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.dk')) = ?", [`prodback:${id}`]);
@@ -935,7 +934,7 @@ function register({ route, tx, db, by, InputError, canDo }) {
     const [skus] = await db.query(`SELECT s.sku_code, ${SKU_NAME} AS name, s.sku_type, (SELECT pi.file_name FROM product_images pi WHERE pi.product_id = s.product_id ORDER BY pi.position LIMIT 1) AS image
       FROM skus s ${SKU_JOIN} WHERE s.status <> 'archived' ORDER BY s.sku_type, s.sku_code`);
     const [unknown] = await db.query(`SELECT u.barcode, u.scanned_by, u.scanned_at, u.times, TRIM(CONCAT(COALESCE(e.emp_first_name, ''), ' ', COALESCE(e.emp_last_name, ''))) AS who
-      FROM unknown_barcodes u LEFT JOIN \`${DADMIN}\`.employee e ON e.emp_id = u.scanned_by ORDER BY u.scanned_at DESC`);
+      FROM unknown_barcodes u LEFT JOIN staff e ON e.emp_id = u.scanned_by ORDER BY u.scanned_at DESC`);
     const own = skus.map((s) => ({ barcode: s.sku_code, kind: 'own', sku_code: s.sku_code, name: s.name, image: s.image }));
     return { rows: [...rows, ...own].map((r) => ({ ...r, kind_label: BKIND[r.kind] })), unknown, skus: skus.map((s) => ({ sku_code: s.sku_code, name: s.name, type: s.sku_type })) };
   });

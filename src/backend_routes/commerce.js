@@ -1071,7 +1071,7 @@ async function holdClosed(q, p, status, empId) {
   const [[o]] = await q.query('SELECT order_id, order_no, status FROM orders WHERE order_no = ? FOR UPDATE', [p.order_no]);
   if (!o || o.status !== 'approval') return;
   const [[a]] = await q.query("SELECT approval_id, kind, decided_by, note, JSON_UNQUOTE(JSON_EXTRACT(payload, '$.label')) AS label FROM approvals WHERE ref_type = 'order' AND ref_id = ? AND status = ? ORDER BY decided_at DESC, approval_id DESC LIMIT 1", [o.order_no, status]);
-  const [[who]] = a && a.decided_by ? await q.query(`SELECT TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${require('./auth').DADMIN}\`.employee WHERE emp_id = ?`, [a.decided_by]) : [[null]]; // eslint-disable-line global-require
+  const [[who]] = a && a.decided_by ? await q.query(`SELECT TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id = ?`, [a.decided_by]) : [[null]]; // eslint-disable-line global-require
   const label = a ? (a.label && a.label !== 'null' ? a.label : (approvals.KINDS[a.kind] || {}).label || a.kind) : 'A check';
   const note = `${label}: ${status}${who ? ` by ${who.name}` : ''}${a && a.note ? ` (${a.note})` : ''}`.slice(0, 255);
   const rows = await pendingHolds(q, o.order_no);

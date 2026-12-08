@@ -64,14 +64,8 @@ pm2 -v; pm2 ls | head -20                    # pm2 present, the 14 apps online
 df -h / /var/lib/mysql                       # >= 1 GB free (dFresh needs ~0.55 GB at peak)
 free -m                                      # nothing builds here, so no swap is needed for dFresh
 
-sudo mysql -e "SELECT VERSION(); SHOW DATABASES LIKE 'dfresh'; SHOW DATABASES LIKE 'dadmin';"
-#   a version (local dev: MySQL 8.0.32), NO dfresh row, a dadmin row
-sudo mysql -e "SELECT COUNT(*) AS cols_10 FROM information_schema.columns WHERE table_schema='dadmin' AND table_name='employee'
-  AND column_name IN ('emp_id','emp_first_name','emp_last_name','emp_mail_id','emp_profile_img','job_position','emp_department','account_pass','active','deleted_time');"
-sudo mysql -e "SHOW TABLES IN dadmin WHERE Tables_in_dadmin IN ('login_otp','login_session_revoke','job_position_config','department_config');"
-#   cols_10 = 10; 4 tables (the two *_config tables are optional: job title / department in Admin users)
-sudo mysql -e "SELECT emp_id, active, deleted_time IS NULL AS not_deleted, emp_mail_id <> '' AS has_mail FROM dadmin.employee WHERE emp_id IN ('DZIND002','DZIND148');"
-#   both rows: 1 / 1 / 1 (the two seeded dFresh admins)
+sudo mysql -e "SELECT VERSION(); SHOW DATABASES LIKE 'dfresh';"
+#   a version (local dev: MySQL 8.0.32), NO dfresh row (phase 25: dFresh needs no dAdmin database on its server)
 
 sudo nginx -t && nginx -v                    # healthy before we touch it
 ls /etc/nginx/sites-enabled/                 # nothing for dfresh.us yet
@@ -200,7 +194,7 @@ The 57 migrations, in the order they must run (tick each; a later update applies
       database that is already LIVE: only with the app stopped, see "One-off: times to UTC" in step 12.
 - [ ] `20261021_commerce_01_access.sql` - roles and permissions (Admin, Sub-admin built in; Viewer, Operations,
       Warehouse, Sales, Delivery); every admin user gets a role (admin -> Admin, editor -> Sub-admin, viewer -> Viewer)
-      and a notification e-mail field (empty = the dAdmin e-mail)
+      and a notification e-mail field (empty = the work e-mail)
 - [ ] `20261021_commerce_02_settings.sql` - Commerce settings with their defaults (90 rows, 12 "To be confirmed",
       `commerce_enabled` = **off**), number series, customer types, return reasons, delivery methods, areas, locations
 - [ ] `20261021_commerce_03_approvals.sql` - the approvals table (empty)
@@ -324,33 +318,22 @@ sudo mysql
 -- dfresh: data only (no CREATE / DROP / ALTER; migrations run as the MySQL admin)
 CREATE USER 'dfresh_app'@'localhost' IDENTIFIED BY '<DFRESH_APP_PASSWORD>';
 GRANT SELECT, INSERT, UPDATE, DELETE ON dfresh.* TO 'dfresh_app'@'localhost';
--- dAdmin, read only except the sign-in code table. dadmin.employee: ONLY the 10 columns dFresh reads (never bank
--- details, Aadhaar, PAN or the rest of the row). account_pass = the bcrypt hash, needed to check the password.
-GRANT SELECT (emp_id, emp_first_name, emp_last_name, emp_mail_id, emp_profile_img, job_position, emp_department,
-              account_pass, active, deleted_time) ON dadmin.employee TO 'dfresh_app'@'localhost';
-GRANT SELECT ON dadmin.login_session_revoke TO 'dfresh_app'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON dadmin.login_otp TO 'dfresh_app'@'localhost';
-GRANT SELECT ON dadmin.job_position_config TO 'dfresh_app'@'localhost';   -- optional (skip if 1.4 had no such table)
-GRANT SELECT ON dadmin.department_config TO 'dfresh_app'@'localhost';     -- optional
+-- phase 25: no dAdmin grants. dFresh keeps its own staff, sign-in codes and session revokes in dfresh.*
 -- nightly dump (step 13)
 CREATE USER 'dfresh_backup'@'localhost' IDENTIFIED BY '<DFRESH_BACKUP_PASSWORD>';
 GRANT SELECT, LOCK TABLES, SHOW VIEW, TRIGGER ON dfresh.* TO 'dfresh_backup'@'localhost';
 EXIT;
 ```
-These grants were proven on 19 Oct 2026 with every query dFresh runs (sign-in, session, revoke check, code row,
-Admin users, picker): all allowed; `SELECT *` on dadmin.employee and any other dAdmin table: denied.
 ```bash
 mysql -u dfresh_app -p -h localhost dfresh -e "SELECT COUNT(*) FROM products;"    # asks the password; expect 28
 ```
 If that login fails over TCP while the socket works, the server matches `127.0.0.1` separately: repeat the
 CREATE USER / GRANT lines for `'dfresh_app'@'127.0.0.1'` (same password).
 
-Optional (Pavithran, dAdmin screens only; sign-in does not need it):
-```sql
-INSERT INTO dadmin.login_app_config (app_key, rotate_seconds, two_factor_enabled, trust_days, panel_stats, edited_by)
-VALUES ('dFresh', 3, 1, 14, NULL, '<emp_id>');
-INSERT INTO dadmin.app_visibility (app_name, mode, updated_by, maintenance) VALUES ('dFresh', 'employees', '<emp_id>', 0);
-```
+Staff (phase 25): dFresh has its own staff table. On a NEW server there is no dAdmin: either restore the dfresh
+database dumped on the old server after `npm run staff:import -- --from dadmin` ran there (the people come with it,
+with their passwords), or add the first Admin by hand: `STAFF_PASSWORD='...' npm run staff:add -- --emp DZIND148
+--first <first> --last <last> --email <work e-mail>`; everyone else is added on Admin > Users and security > Staff.
 
 ---
 
@@ -372,7 +355,6 @@ DB_HOST=localhost
 DB_USER=dfresh_app
 DB_PASSWORD=<fill by hand: DFRESH_APP_PASSWORD from 4.5>
 DB_NAME=dfresh
-DADMIN_DB_NAME=dadmin
 # --- auth: dFresh's own secret (it never reads a dAdmin token). Make it with: openssl rand -hex 48 ---
 JWT_SECRET=<fill by hand: new random, 96 hex characters>
 ADMIN_APP_KEY=dFresh
@@ -522,8 +504,8 @@ for p in /.env /private/google-service-account.json /build-ssr/ssr.js /package.j
 In a browser (phone and PC):
 - [ ] `/en`, `/ta`, `/hi` look right (Tamil / Hindi fonts, banners, products, About photo); open the products page
       and a category; open a product card.
-- [ ] Admin `https://dfresh.us/admin`: sign in with a real dAdmin account, password then the e-mailed code
-      (it arrives at the person's real dAdmin e-mail). DevTools -> Application -> Cookies: `dfresh_admin_token`
+- [ ] Admin `https://dfresh.us/admin`: sign in with a dFresh staff account (work e-mail and password), then the
+      e-mailed code (it arrives at the person's work e-mail). DevTools -> Application -> Cookies: `dfresh_admin_token`
       Secure, HttpOnly, SameSite Strict.
 - [ ] Admin -> Settings: `mail_from` Save (SendGrid check), `gsheet_spreadsheet_id` -> "Test connection" (LIVE sheet
       title and tabs), mail logo "Send test mail" (goes to the signed-in admin).
@@ -826,8 +808,8 @@ number is used: invoice numbers are gap-free and a dispatched test would keep it
 - Exactly ONE pm2 instance: the same process runs the e-mail and Google Sheet outbox worker.
 - The server writes to `media/` (admin uploads, script fonts built at run time) and `private/` (brochures, font state).
 - Its own `JWT_SECRET`: dFresh never reads a dAdmin token; changing it signs out dFresh admins only.
-- dAdmin access is column-limited (10 columns of `dadmin.employee`) plus write access to `dadmin.login_otp` only;
-  Commerce adds nothing there (staff notification mails use `emp_mail_id`, already granted).
+- No dAdmin access at all (phase 25): staff, sign-in codes and session revokes are dFresh tables; dFresh can run on
+  its own server.
 - Search engine indexing is an admin switch (`site_indexing`), not an env variable.
 - Maintenance: the same nginx mechanism as dAssist (error_page + switch file `MAINTENANCE`), with dFresh's own
   page in `/var/www/dfresh/maintenance/`; the switch closes the public pages only (`/admin`, `/api/` stay up).

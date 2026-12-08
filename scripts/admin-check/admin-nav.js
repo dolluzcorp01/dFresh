@@ -19,9 +19,9 @@
 // 6. Enquiries badge = the API's count of New leads. The header's User Interface link -> /en in a new tab.
 // 7. Error boundary: one list answered (in the browser only) with a broken row shows "This screen could not load"
 //    inside the page, logs the error, and the menu keeps working.
-// Three active dAdmin employees who are not admin users yet become temporary admin users (Admin, Sub-admin, Viewer; a
-// session needs an active dAdmin employee) with session cookies signed with JWT_SECRET; they and their audit rows are
-// removed at the end. Read-only otherwise.
+// Three temporary staff rows (ZZT-NAV-..., phase 25: dFresh's own staff table) become temporary admin users (Admin,
+// Sub-admin, Viewer; a session needs an active staff row) with session cookies signed with JWT_SECRET; they, their
+// staff rows and their audit rows are removed at the end. Read-only otherwise.
 // Setup like scripts/visual-check (puppeteer-core is NOT a project dependency; Chrome must be installed):
 //   npm i --prefix <scratch> puppeteer-core@24
 //   NODE_PATH=<scratch>/node_modules WEB_URL=http://localhost:3000 npm run test:admin-nav
@@ -44,7 +44,7 @@ const WEB = process.env.WEB_URL || 'http://localhost:3000';
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const USERS = {}; // admin / subadmin / viewer -> emp_id (picked in main)
 const ROLE_ID = { admin: permissions.ADMIN_ROLE_ID, subadmin: permissions.SUBADMIN_ROLE_ID, viewer: 3 };
-const DADMIN = /^[A-Za-z0-9_]{1,32}$/.test(process.env.DADMIN_DB_NAME || '') ? process.env.DADMIN_DB_NAME : 'dadmin';
+const { makeStaff, dropStaff } = require('../../tests/api/test-users'); // phase 25: temporary staff rows (no dAdmin)
 const COOKIE = process.env.ADMIN_COOKIE_NAME || 'dfresh_admin_token';
 const APP = process.env.ADMIN_APP_KEY || 'dFresh';
 const db = getDBConnection(process.env.DB_NAME || 'dfresh').promise();
@@ -89,10 +89,9 @@ function circuit(n) {
 }
 
 async function main() {
-  const [free] = await db.query(`SELECT e.emp_id FROM \`${DADMIN}\`.employee e WHERE e.active = 1 AND e.deleted_time IS NULL
-      AND NOT EXISTS (SELECT 1 FROM admin_users a WHERE a.emp_id = e.emp_id) ORDER BY e.emp_id LIMIT 3`);
-  if (free.length < 3) throw new Error('needs 3 active dAdmin employees who are not admin users');
-  ['admin', 'subadmin', 'viewer'].forEach((r, i) => { USERS[r] = free[i].emp_id; });
+  ['admin', 'subadmin', 'viewer'].forEach((r) => { USERS[r] = `ZZT-NAV-${r}`.toUpperCase(); });
+  await db.query("DELETE FROM admin_users WHERE emp_id IN (?) AND created_by = 'admin-nav check'", [Object.values(USERS)]); // a run that crashed
+  await makeStaff(db, Object.values(USERS), 'admin-nav check');
   for (const [role, emp] of Object.entries(USERS)) {
     await db.query("INSERT INTO admin_users (emp_id, role, role_id, is_active, created_by) VALUES (?, 'viewer', ?, 1, 'admin-nav check')", [emp, ROLE_ID[role]]);
   }
@@ -358,6 +357,7 @@ async function main() {
     if (emps.length) {
       await db.query(`DELETE FROM audit_log WHERE emp_id IN (${emps.map(() => '?').join(', ')})`, emps);
       await db.query(`DELETE FROM admin_users WHERE emp_id IN (${emps.map(() => '?').join(', ')})`, emps);
+      await dropStaff(db, emps, 'admin-nav check');
     }
     if (commerceWas !== null) await db.query("UPDATE commerce_settings SET value = ? WHERE setting_key = 'commerce_enabled'", [commerceWas]);
     await db.end();

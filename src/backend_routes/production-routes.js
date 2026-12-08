@@ -14,7 +14,6 @@ const numbering = require('./numbering');
 const stock = require('./stock');
 const books = require('./books');
 const godowns = require('./godowns');
-const auth = require('./auth');
 const permissions = require('../shared/permissions');
 
 const { r2, rs, qround, qtyText, ProdError, bad, today } = prod;
@@ -25,7 +24,7 @@ const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 async function namesOf(q, ids) {
   const list = [...new Set(ids.filter((x) => x && x !== 'auto'))];
   if (!list.length) return new Map();
-  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
   return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
 }
 const nm = (names, id) => (id === 'auto' ? 'Passed straight away (QC hold is off)' : names.get(id) || id || '');

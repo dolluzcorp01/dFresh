@@ -17,7 +17,6 @@ const stock = require('./stock');
 const books = require('./books');
 const godowns = require('./godowns');
 const catalogue = require('./catalogue');
-const auth = require('./auth');
 const rules = require('../shared/buyRules');
 const { stateName, isStateCode } = require('../shared/gstStates');
 
@@ -33,11 +32,11 @@ const whole = (v, min = 0) => /^\d+$/.test(String(v ?? '').trim()) && Number(v) 
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const csvCell = (c) => { const s = c === null || c === undefined ? '' : String(c); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-/** emp id -> "First Last" (dAdmin), for the names on the screens */
+/** emp id -> "First Last" (staff table), for the names on the screens */
 async function namesOf(q, ids) {
   const list = [...new Set(ids.filter((x) => x && x !== 'auto'))];
   if (!list.length) return new Map();
-  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
   return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
 }
 const nm = (names, id) => (id === 'auto' ? 'Passed straight away (QC hold is off)' : names.get(id) || id || '');

@@ -21,13 +21,12 @@ const numbering = require('./numbering');
 const commerceSettings = require('./commerce-settings');
 const customers = require('./customers');
 const { audit } = require('./audit');
-const auth = require('./auth');
 
-/** staff names (dadmin employee) -> Map emp_id -> name */
+/** staff names (the staff table) -> Map emp_id -> name */
 async function staffNames(q, ids) {
   const list = [...new Set(ids.filter(Boolean))];
   if (!list.length) return new Map();
-  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM \`${auth.DADMIN}\`.employee WHERE emp_id IN (?)`, [list]);
+  const [rows] = await q.query(`SELECT emp_id, TRIM(CONCAT(COALESCE(emp_first_name, ''), ' ', COALESCE(emp_last_name, ''))) AS name FROM staff WHERE emp_id IN (?)`, [list]);
   return new Map(rows.map((r) => [r.emp_id, r.name || r.emp_id]));
 }
 
