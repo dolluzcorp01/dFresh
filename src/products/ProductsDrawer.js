@@ -147,7 +147,8 @@ export default function ProductsDrawer({ open, animate = true, inline = false, o
     >
       <div className="dh">
         <div className="wrap">
-          <h2 id={hId}>{t('all_h')}</h2>
+          {/* the products page has this as its main heading; over the home page the drawer keeps an h2 */}
+          {inline ? <h1 id={hId}>{t('all_h')}</h1> : <h2 id={hId}>{t('all_h')}</h2>}
           <label className="search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />

@@ -5,6 +5,8 @@
 .form .f label, .form .f .lb { font-size: 13px; font-weight: 600; }
 .form .f .opt { font-weight: 400; color: var(--ink-3); }
 .form .f input, .form .f select, .form .f textarea { font: inherit; font-size: 15px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); width: 100%; }
+/* touch screens: 16px or iPhone Safari zooms the page in when a field gets focus (the look stays 15px with a mouse) */
+@media (hover: none) and (pointer: coarse) { .form .f input, .form .f select, .form .f textarea { font-size: 16px; } }
 .form .f textarea { min-height: 84px; resize: vertical; }
 .form .f input:focus, .form .f select:focus, .form .f textarea:focus { outline: none; border-color: var(--ink); }
 .form .f input:focus-visible, .form .f select:focus-visible, .form .f textarea:focus-visible { box-shadow: 0 0 0 3px rgba(199, 151, 20, .35); }

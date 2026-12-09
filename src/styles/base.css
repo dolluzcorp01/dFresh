@@ -121,3 +121,23 @@ img, svg, picture { -webkit-user-drag: none; }
 #main > .sec.cv-on, html.hash-load #main > .sec { content-visibility: visible; }
 /* until a #hash page load has landed: no smooth scrolling (the browser's own jump to the hash must not glide) */
 html.hash-load { scroll-behavior: auto; }
+/* Tap targets on touch screens. Small links and buttons get an invisible tap area around them, so a thumb finds
+   them; nothing moves or changes colour, so the approved look stays as it is. Each area is sized to the room
+   around it, so two areas never overlap (measured at 390: footer rows 32px apart, swatches 29px, image dots 13px). */
+@media (hover: none) and (pointer: coarse) {
+  .brand, .langs button, .car .dots button, .nums a, footer ul li a, footer ul li .lnk, .legal a, .ac-t, button.km,
+  .sw button, .consent .lnk { position: relative; }
+  .brand::after, .langs button::after, .car .dots button::after, .nums a::after, footer ul li a::after,
+  footer ul li .lnk::after, .legal a::after, .ac-t::after, button.km::after, .sw button::after, .consent .lnk::after {
+    content: ""; position: absolute; inset: -6px 0;
+  }
+  .brand::after, .langs button::after { inset: -8px 0; }         /* 36 / 29px tall -> 44 / 45 */
+  .car .dots button::after { inset: -16px -3px; }               /* 7px dot, 13px apart -> 13 x 39 */
+  .nums a::after { inset: -7px 0; }                             /* rows 35px apart -> 34 */
+  footer ul li a::after, footer ul li .lnk::after { inset: -6px 0; }  /* rows 32px apart -> 31-34 */
+  .legal a::after, .ac-t::after { inset: -10px 0; }             /* one line -> 38 / 45 */
+  .sw button::after { inset: -10px -3px; }                      /* 22px swatches 29px apart -> 28 x 42 */
+  /* the consent checkbox is 18px: the label's tap area grows over it (a tap on a label ticks its box) */
+  .consent { position: relative; }
+  .consent label::before { content: ""; position: absolute; inset-block-start: -6px; inset-inline-start: -6px; width: 40px; height: 40px; }
+}

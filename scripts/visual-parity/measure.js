@@ -102,7 +102,7 @@ const SECTIONS = [
 // Phase 4: the drawer (opened from the hero's "See all products") and a flipped card's back.
 const DRAWER = [
   ['drawer', '.drawer', CARD_FRONT('.drawer', [
-    ['head', '.drawer .dh'], ['head wrap', '.drawer .dh .wrap'], ['h2', '.drawer .dh h2'], ['search', '.drawer .search'],
+    ['head', '.drawer .dh'], ['head wrap', '.drawer .dh .wrap'], ['h2', '.drawer .dh h1, .drawer .dh h2'], ['search', '.drawer .search'],
     ['search input', '.drawer .search input'], ['close', '.drawer .xbtn'], ['filters', '.drawer .filters'],
     ['chip', '.drawer .filters button'], ['chip count', '.drawer .filters button span'], ['grid', '.drawer .grid4'],
     ['swatches', '.drawer .sw'], ['swatch', '.drawer .sw button'], ['swatch name', '.drawer .sw .swn'],
