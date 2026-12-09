@@ -201,7 +201,7 @@ function Contacts({ d, reload }) {
       {form && (
         <div className="a-card">
           <div className="a-grid2">
-            {['name', 'role', 'phone', 'email'].map((k) => <label key={k} className="a-field"><span>{{ name: 'Name', role: 'Role', phone: 'Phone', email: 'E-mail' }[k]}</span><input value={form[k] || ''} aria-label={`Contact ${k}`} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>)}
+            {['name', 'role', 'phone', 'email'].map((k) => <label key={k} className="a-field"><span>{{ name: 'Name', role: 'Role', phone: 'Phone', email: 'E-mail' }[k]}</span><input type={k === 'phone' ? 'tel' : k === 'email' ? 'email' : 'text'} inputMode={k === 'phone' ? 'tel' : undefined} value={form[k] || ''} aria-label={`Contact ${k}`} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>)}
           </div>
           <span className="a-row">
             <label className="a-inline"><input type="checkbox" checked={Boolean(form.whatsapp)} onChange={(e) => setForm({ ...form, whatsapp: e.target.checked })} /> On WhatsApp</label>

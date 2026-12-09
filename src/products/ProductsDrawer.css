@@ -5,9 +5,11 @@
 .drawer.still, .drawer.still.open { clip-path: none; transition: none; }
 .dh { position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top, 0px); }
 .dh .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-block: 14px; }
-.dh h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 700; margin-inline-end: auto; }
+.dh h1, .dh h2 { font-size: clamp(24px, 3vw, 36px); font-weight: 700; margin-inline-end: auto; }
 .search { position: relative; flex: 0 1 320px; min-width: 0; }
 .search input { width: 100%; font: inherit; font-size: 15px; padding: 13px 16px 13px 42px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); user-select: text; -webkit-user-select: text; }
+/* touch screens: 16px or iPhone Safari zooms in on focus */
+@media (hover: none) and (pointer: coarse) { .search input { font-size: 16px; } }
 :root[dir="rtl"] .search input { padding: 13px 42px 13px 16px; }
 .search input:focus { outline: none; border-color: var(--ink); }
 .search svg { position: absolute; inset-inline-start: 15px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--ink-3); }
@@ -30,7 +32,7 @@
 }
 @media (max-width: 620px) {
   .dh .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .dh h2 { grid-column: 1; grid-row: 1; margin: 0; }
+  .dh h1, .dh h2 { grid-column: 1; grid-row: 1; margin: 0; }
   .dh .xbtn { grid-column: 2; grid-row: 1; }
   .dh .search { grid-column: 1 / -1; grid-row: 2; flex: none; width: 100%; }
 }

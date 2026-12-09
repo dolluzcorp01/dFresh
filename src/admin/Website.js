@@ -707,7 +707,7 @@ function CardDrawer({ id, data, onClose, onSaved }) {
         {['names', 'addresses', 'hours'].map((k) => fe(k) && <small key={k} className="a-emsg" role="alert">{fe(k)}</small>)}
       </div>
       <div className="a-prow a-prow-2">
-        <Field def={{ name: 'phone', label: 'Phone', help: 'Empty = no phone line on the card.', error: fe('phone') }} value={row.phone} disabled={!canEdit} onChange={(v) => set({ phone: v })} />
+        <Field def={{ name: 'phone', type: 'tel', label: 'Phone', help: 'Empty = no phone line on the card.', error: fe('phone') }} value={row.phone} disabled={!canEdit} onChange={(v) => set({ phone: v })} />
         <Field def={{ name: 'is_active', label: 'Shown on the site', type: 'bool' }} value={row.is_active} disabled={!canEdit} onChange={(v) => set({ is_active: v })} />
       </div>
       <div className="a-dsec">

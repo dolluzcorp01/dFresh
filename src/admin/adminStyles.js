@@ -222,7 +222,7 @@ const css = `
 .a-caps { margin: 2px 0 0; min-height: 0; font-size: 12.5px; font-weight: 600; color: var(--warn); }
 .a-caps:empty { display: none; }
 .a-code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.adm .a-code input { width: 100%; min-width: 0; height: 54px; padding: 0; text-align: center; font: 700 24px/1 Saira, system-ui, sans-serif; border: 1.5px solid var(--line); border-radius: 10px; caret-color: var(--text); }
+.adm .a-code input[inputmode] { width: 100%; min-width: 0; height: 54px; padding: 0; text-align: center; font: 700 24px/1 Saira, system-ui, sans-serif; border: 1.5px solid var(--line); border-radius: 10px; caret-color: var(--text); }
 .adm .a-code input.filled { border-color: var(--text-2); background: #fffdf4; }
 .adm .a-btn-gold { background: var(--accent); border-color: var(--accent); color: var(--text); }
 .adm .a-btn-gold:hover:not(:disabled) { background: #f4cf2c; border-color: #f4cf2c; }
@@ -236,7 +236,7 @@ const css = `
 @media (max-width: 400px) {
   .a-login { padding: 22px 16px 18px; }
   .a-code { gap: 6px; }
-  .adm .a-code input { height: 50px; font-size: 22px; }
+  .adm .a-code input[inputmode] { height: 50px; font-size: 22px; }
 }
 .a-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .a-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
@@ -1523,6 +1523,17 @@ td.a-pending { background: #fff8e1; box-shadow: inset 3px 0 0 #e3b44f; }
   body.a-printing-card * { visibility: hidden; }
   body.a-printing-card .a-printonly-area, body.a-printing-card .a-printonly-area * { visibility: visible; }
   body.a-printing-card .a-printonly-area { position: absolute; left: 0; top: 0; width: 100%; }
+}
+/* SKU codes in item cells stay on one line (DF001-M100, not DF001- / M100) */
+.a-p16-item b { white-space: nowrap; }
+/* Touch screens (phones, tablets: drivers and staff on the move). 16px boxes, or iPhone Safari zooms the page in on
+   every tap into a field; bigger tick boxes; an invisible 36px tap area round the small "i" help buttons. */
+@media (hover: none) and (pointer: coarse) {
+  .adm input[type="text"], .adm input[type="search"], .adm input[type="email"], .adm input[type="password"], .adm input[type="number"], .adm input[type="date"], .adm input[type="tel"], .adm input:not([type]), .adm input[inputmode], .adm select, .adm textarea { font-size: 16px; }
+  .adm .a-side-search label input, .adm .a-hchip select, .adm .a-table input:not([type="checkbox"]):not([type="radio"]), .adm .a-table select,
+  .adm .a-au-fi input, .adm .a-au-fi select { font-size: 16px; }
+  .adm input[type="checkbox"], .adm input[type="radio"] { width: 20px; height: 20px; }
+  .a-info::after { content: ""; position: absolute; inset: -10px; }
 }
 `;
 

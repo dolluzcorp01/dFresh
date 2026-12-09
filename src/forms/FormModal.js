@@ -157,7 +157,8 @@ function Field({ field, uid, value, error, options, choices, onChange, onBlur, o
         inputMode={field.type === 'tel' ? 'tel' : undefined}
         autoCapitalize={field.type === 'gst' ? 'characters' : undefined}
         placeholder={PLACEHOLDER[field.type] ? t(PLACEHOLDER[field.type]) : undefined}
-        onChange={(e) => onChange(e.target.value)}
+        // a phone number takes only what the tel rule allows (digits, +, space, -): letters never appear
+        onChange={(e) => onChange(field.type === 'tel' ? e.target.value.replace(/[^\d+\s-]/g, '') : e.target.value)}
         onBlur={onBlur}
       />
     );

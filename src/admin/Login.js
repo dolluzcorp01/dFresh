@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './adminApi';
 import { mediaUrl } from '../utils/api';
-import { Notice } from './ui';
+import { EyeIcon, Notice } from './ui';
 
 const LOGO = '/media/logo/dfresh-logo-on-light.webp';
 const DIGITS = 6;
@@ -24,16 +24,6 @@ const messageOf = (err) => (err && err.status ? err.message : OFFLINE);
 
 // Development only: why no mail came, and where the code is instead.
 const notSent = (data) => `${data.mailNote || 'No e-mail was sent'}, so no code was e-mailed to ${data.sentTo}. Development only: the code is printed in the API terminal ([dev] line).`;
-
-function EyeIcon({ open }) {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-      <circle cx="12" cy="12" r="3" />
-      {!open && <path d="M4 4l16 16" />}
-    </svg>
-  );
-}
 
 function CodeBoxes({ digits, setDigits, disabled, onComplete }) {
   const refs = useRef([]);
@@ -198,7 +188,7 @@ export default function Login({ onSignedIn }) {
         {step === 'password' ? (
           <form className="a-login" onSubmit={signIn} aria-busy={busy === 'password'}>
             <h1>Admin sign in</h1>
-            <p className="a-muted">Use your work e-mail and dFresh password. We will e-mail you a 6-digit code next.</p>
+            <p className="a-muted">Use your work e-mail and dFresh password. When two-step sign-in is on, a 6-digit code comes by e-mail next.</p>
             <label className="a-field"><span>E-mail</span>
               <input ref={emailRef} type="email" autoComplete="username" required value={email} disabled={!!busy}
                 onChange={(e) => setEmail(e.target.value)} autoFocus={!email} />

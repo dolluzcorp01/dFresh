@@ -129,7 +129,7 @@ function CourierDrawer({ c, ed, onClose, onSaved }) {
       {s.act.note}
       <div className="a-grid2">
         <In label="Name *" value={f.name} disabled={!ed} error={s.err.name} maxLength={60} onChange={set('name')} />
-        <In label="Phone *" value={f.phone} disabled={!ed} error={s.err.phone} onChange={set('phone')} />
+        <In label="Phone *" type="tel" inputMode="tel" value={f.phone} disabled={!ed} error={s.err.phone} onChange={set('phone')} />
         <In label="Charge per kg (Rs) *" type="number" min="0" step="1" value={f.per_kg} disabled={!ed} error={s.err.per_kg} onChange={set('per_kg')} />
         <In label="Minimum charge (Rs) *" type="number" min="0" step="1" value={f.min_charge} disabled={!ed} error={s.err.min_charge} onChange={set('min_charge')} />
         <In label="Tracking link" wide value={f.tracking_url} disabled={!ed} error={s.err.tracking_url} placeholder="https://.../track?awb={awb}" hint="{awb} is replaced by the docket number." onChange={set('tracking_url')} />

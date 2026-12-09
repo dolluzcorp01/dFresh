@@ -119,7 +119,7 @@ function GodownDrawer({ meta, staff, godown, onClose, onSaved }) {
           value={f.gstin} onChange={(v) => set('gstin')(String(v).toUpperCase())} />
         <Field def={{ name: 'in_charge', error: (act.fields || {}).in_charge, label: 'Person in charge', type: 'select', options: people.map((p) => ({ value: p.emp_id, label: `${p.name} (${p.role_name})` })), locked: !canEdit }}
           value={f.in_charge} onChange={set('in_charge')} />
-        <Field def={{ name: 'phone', error: (act.fields || {}).phone, label: 'Phone', locked: !canEdit }} value={f.phone} onChange={set('phone')} />
+        <Field def={{ name: 'phone', type: 'tel', error: (act.fields || {}).phone, label: 'Phone', locked: !canEdit }} value={f.phone} onChange={set('phone')} />
         <Field def={{ name: 'open_time', error: (act.fields || {}).open_time, label: 'Opens', type: 'time', locked: !canEdit }} value={f.open_time} onChange={set('open_time')} />
         <Field def={{ name: 'close_time', error: (act.fields || {}).close_time, label: 'Closes', type: 'time', info: 'After it opens.', locked: !canEdit }} value={f.close_time} onChange={set('close_time')} />
       </div>

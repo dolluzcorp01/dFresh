@@ -134,6 +134,43 @@ export default function AdminApp() {
     styleRef.current = style;
     return () => { meta.remove(); style.remove(); if (icon) icon.remove(); styleRef.current = null; };
   }, []);
+  // Date / month / time boxes: a click anywhere in the box opens the calendar (Chrome and Edge otherwise open it only
+  // from the small icon). One listener for every screen; a read-only or disabled box stays closed.
+  useEffect(() => {
+    const PICKER = new Set(['date', 'month', 'week', 'time', 'datetime-local']);
+    const open = (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || !PICKER.has(el.type) || el.disabled || el.readOnly || !el.showPicker) return;
+      try { el.showPicker(); } catch (err) { /* already open, or the browser refuses: the icon still works */ }
+    };
+    document.addEventListener('click', open);
+    return () => document.removeEventListener('click', open);
+  }, []);
+  // Number and phone boxes keep letters out (typed or pasted), by the keypad they ask for: inputMode numeric = digits,
+  // decimal = digits . -, tel (or type tel) = digits + - ( ). Spaces pass (bank and e-way bill numbers are often
+  // typed in groups). The server still checks every value; this only stops a slip of the keyboard.
+  useEffect(() => {
+    const ruleFor = (el) => {
+      if (!(el instanceof HTMLInputElement) || !['text', 'tel', 'search'].includes(el.type)) return null;
+      if (el.type === 'tel' || el.inputMode === 'tel') return /[^0-9+\-\s()]/g;
+      if (el.inputMode === 'numeric') return /[^0-9\s]/g;
+      if (el.inputMode === 'decimal') return /[^0-9.\-\s]/g;
+      return null;
+    };
+    const keep = (e, text) => {
+      const re = ruleFor(e.target);
+      if (!re || typeof text !== 'string') return;
+      const clean = text.replace(re, '');
+      if (clean === text) return;
+      e.preventDefault();
+      if (clean) document.execCommand('insertText', false, clean); // the allowed part of a paste still goes in
+    };
+    const typed = (e) => { if (e.inputType !== 'insertFromPaste') keep(e, e.data); };
+    const pasted = (e) => keep(e, e.clipboardData && e.clipboardData.getData('text/plain'));
+    document.addEventListener('beforeinput', typed, true);
+    document.addEventListener('paste', pasted, true);
+    return () => { document.removeEventListener('beforeinput', typed, true); document.removeEventListener('paste', pasted, true); };
+  }, []);
   // phase 15: an uploaded square logo (Logo and brand images) is the admin's tab icon too
   useEffect(() => {
     if (!me || !me.logo_square) return;

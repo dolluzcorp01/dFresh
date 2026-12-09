@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from './adminApi';
-import { Alert, Drawer, LIcon, Loading, PageHead, Pill, Table, Tabs, money, useAction, useConfirm, useLoad, useToast } from './ui';
+import { Alert, Drawer, LIcon, Loading, PageHead, Pill, Table, Tabs, money, useAction, useChangedSince, useConfirm, useLoad, useToast } from './ui';
 import { Picker, UsageDrawer, couponText } from './CommercePromotions';
 import WalletPanel from './WalletPanel';
 
@@ -88,6 +88,7 @@ export function Offers() {
   );
 }
 function OfferDrawer({ d, form, setForm, onDone }) {
+  const changed = useChangedSince(form);
   const act = useAction();
   const toast = useToast();
   const set = (patch) => setForm({ ...form, ...patch });
@@ -99,7 +100,7 @@ function OfferDrawer({ d, form, setForm, onDone }) {
     toast(r.status === 'live' ? 'good' : r.status === 'waiting' ? 'warn' : 'info', `Offer "${form.name}" saved`, r.message); onDone();
   });
   return (
-    <Drawer title={form.editing ? `Offer: ${form.name}` : 'New offer'} onClose={() => setForm(null)} dirty={canChange} wide
+    <Drawer title={form.editing ? `Offer: ${form.name}` : 'New offer'} onClose={() => setForm(null)} dirty={canChange && changed} wide
       footer={canChange && <span className="a-row">
         {(!x || ['draft', 'rejected'].includes(x.status)) && <button type="button" className="a-btn a-btn-ghost" disabled={act.busy} onClick={() => save(true)}>Save as draft</button>}
         <button type="button" className="a-btn" disabled={act.busy} onClick={() => save(false)}>{x && x.status === 'live' ? 'Save' : 'Save and send for approval'}</button></span>}>
@@ -166,6 +167,7 @@ export function Coupons() {
   );
 }
 function CouponDrawer({ d, form, setForm, onUsage, onDone }) {
+  const changed = useChangedSince(form);
   const act = useAction();
   const toast = useToast();
   const set = (patch) => setForm({ ...form, ...patch });
@@ -177,7 +179,7 @@ function CouponDrawer({ d, form, setForm, onUsage, onDone }) {
     toast(r.status === 'live' ? 'good' : r.status === 'waiting' ? 'warn' : 'info', `Coupon ${form.code.toUpperCase()} saved`, r.message); onDone();
   });
   return (
-    <Drawer title={form.editing ? `Coupon ${form.code}` : 'New coupon'} onClose={() => setForm(null)} dirty={canChange} wide
+    <Drawer title={form.editing ? `Coupon ${form.code}` : 'New coupon'} onClose={() => setForm(null)} dirty={canChange && changed} wide
       footer={canChange && <span className="a-row">
         {(!x || ['draft', 'rejected'].includes(x.status)) && <button type="button" className="a-btn a-btn-ghost" disabled={act.busy} onClick={() => save(true)}>Save as draft</button>}
         <button type="button" className="a-btn" disabled={act.busy} onClick={() => save(false)}>{x && x.status === 'live' ? 'Save' : 'Save and send for approval'}</button></span>}>
@@ -244,6 +246,7 @@ export function CashbackRules() {
   );
 }
 function RuleDrawer({ d, form, setForm, onDone }) {
+  const changed = useChangedSince(form);
   const act = useAction();
   const toast = useToast();
   const set = (patch) => setForm({ ...form, ...patch });
@@ -254,7 +257,7 @@ function RuleDrawer({ d, form, setForm, onDone }) {
     toast(r.status === 'live' ? 'good' : r.status === 'waiting' ? 'warn' : 'info', `Rule "${form.name}" saved`, r.message); onDone();
   });
   return (
-    <Drawer title={form.editing ? `Rule: ${form.name}` : 'New cashback rule'} onClose={() => setForm(null)} dirty={canChange}
+    <Drawer title={form.editing ? `Rule: ${form.name}` : 'New cashback rule'} onClose={() => setForm(null)} dirty={canChange && changed}
       footer={canChange && <span className="a-row">
         {(!x || ['draft', 'rejected'].includes(x.status)) && <button type="button" className="a-btn a-btn-ghost" disabled={act.busy} onClick={() => save(true)}>Save as draft</button>}
         <button type="button" className="a-btn" disabled={act.busy} onClick={() => save(false)}>{x && x.status === 'live' ? 'Save' : 'Save and send for approval'}</button></span>}>

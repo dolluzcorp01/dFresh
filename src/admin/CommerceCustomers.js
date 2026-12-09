@@ -127,7 +127,7 @@ export function AddressFields({ a, set, kind, areas = [], prefix }) {
       <label className="a-field"><span>Name on the {kind === 'billing' ? 'invoice' : 'parcel'}</span><input value={a.name || ''} maxLength={150} aria-label={`${prefix} name`} onChange={f('name')} /></label>
       {kind === 'billing' ? <label className="a-field"><span>GSTIN (of this state, optional)</span><input value={a.gstin || ''} maxLength={15} placeholder="33ABCDE1234F1Z5" aria-label={`${prefix} GSTIN`} onChange={(e) => set({ ...a, gstin: e.target.value.toUpperCase() })} /></label>
         : <label className="a-field"><span>Contact person</span><input value={a.contact_person || ''} maxLength={120} aria-label={`${prefix} contact`} onChange={f('contact_person')} /></label>}
-      <label className="a-field"><span>Phone</span><input value={a.phone || ''} aria-label={`${prefix} phone`} onChange={f('phone')} /></label>
+      <label className="a-field"><span>Phone</span><input type="tel" inputMode="tel" value={a.phone || ''} aria-label={`${prefix} phone`} onChange={f('phone')} /></label>
       <label className="a-field"><span>Address</span><input value={a.address || ''} maxLength={255} aria-label={`${prefix} address`} onChange={f('address')} /></label>
       <label className="a-field"><span>Town</span><input value={a.town || ''} maxLength={80} aria-label={`${prefix} town`} onChange={f('town')} /></label>
       <label className="a-field"><span>State</span><select value={a.state_code || ''} aria-label={`${prefix} state`} onChange={f('state_code')}>{GST_STATES.map(([c, nm]) => <option key={c} value={c}>{nm} ({c})</option>)}</select></label>
@@ -184,7 +184,7 @@ export function NewCustomerDrawer({ onClose, onSaved, onOpenExisting }) {
       <div className="a-grid2">
         <label className="a-field"><span>Name</span><input value={contact.name} aria-label="Contact name" onChange={(e) => setContact({ ...contact, name: e.target.value })} /></label>
         <label className="a-field"><span>Role</span><input value={contact.role} aria-label="Contact role" onChange={(e) => setContact({ ...contact, role: e.target.value })} /></label>
-        <label className="a-field"><span>Phone</span><input value={contact.phone} aria-label="Contact phone" onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
+        <label className="a-field"><span>Phone</span><input type="tel" inputMode="tel" value={contact.phone} aria-label="Contact phone" onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
         <label className="a-field"><span>E-mail</span><input value={contact.email} aria-label="Contact e-mail" onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
       </div>
       <span className="a-row">

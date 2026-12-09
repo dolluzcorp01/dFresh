@@ -8,7 +8,7 @@
 // changes allowed after an export.
 import { useEffect, useState } from 'react';
 import { api } from './adminApi';
-import { Alert, Drawer, LIcon, Loading, PageHead, Pill, Stat, Table, Tabs, money, useAction, useConfirm, useLoad, useToast } from './ui';
+import { Alert, Drawer, LIcon, Loading, PageHead, Pill, Stat, Table, Tabs, money, useAction, useChangedSince, useConfirm, useLoad, useToast } from './ui';
 import { In, fe, fieldsOf } from './buyShared';
 
 const TONE = { done: 'good', waiting: 'warn', draft: 'gray', rejected: 'bad', cancelled: 'gray' };
@@ -66,6 +66,7 @@ function ExpenseForm({ heads, start = null, no = null, onClose, onDone }) {
   const [photo, setPhoto] = useState(null);
   const [err, setErr] = useState({});
   const d = form.data;
+  const changed = useChangedSince(f, Boolean(d && f.date)) || Boolean(photo); // after the defaults are filled in
   useEffect(() => { if (d && !f.date) setF((x) => ({ ...x, date: d.today, godown_id: x.godown_id || String((d.godowns[0] || {}).godown_id || '') })); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const head = heads.find((h) => h.head_key === f.head_key);
@@ -82,7 +83,7 @@ function ExpenseForm({ heads, start = null, no = null, onClose, onDone }) {
     } catch (e) { setErr(fieldsOf(e)); throw e; }
   });
   return (
-    <Drawer title={no ? `Expense ${no}` : 'New expense'} onClose={onClose} dirty wide footer={<button type="button" className="a-btn" disabled={act.busy} onClick={save}><LIcon name="check" size="sm" />Save expense</button>}>
+    <Drawer title={no ? `Expense ${no}` : 'New expense'} onClose={onClose} dirty={changed} wide footer={<button type="button" className="a-btn" disabled={act.busy} onClick={save}><LIcon name="check" size="sm" />Save expense</button>}>
       {act.note}
       <Loading state={form}>{d && <>
         <div className="a-grid2">

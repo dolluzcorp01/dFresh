@@ -538,7 +538,7 @@ function OrderForm({ order = null, onClose, onSaved }) {
         <label className="a-field"><span>Town</span><input value={a.town} maxLength={80} aria-label={`${which} town`} onChange={(e) => setA({ ...a, town: e.target.value })} /></label>
         <label className="a-field"><span>State</span><select value={a.state_code} aria-label={`${which} state`} onChange={(e) => setA({ ...a, state_code: e.target.value })}>{GST_STATES.map(([c, nm]) => <option key={c} value={c}>{nm} ({c})</option>)}</select></label>
         <label className="a-field"><span>PIN code</span><input value={a.pincode} inputMode="numeric" maxLength={6} aria-label={`${which} PIN`} onChange={(e) => setA({ ...a, pincode: e.target.value })} /></label>
-        <label className="a-field"><span>Phone</span><input value={a.phone} aria-label={`${which} phone`} onChange={(e) => setA({ ...a, phone: e.target.value })} /></label>
+        <label className="a-field"><span>Phone</span><input type="tel" inputMode="tel" value={a.phone} aria-label={`${which} phone`} onChange={(e) => setA({ ...a, phone: e.target.value })} /></label>
       </div>
     </div>
   );

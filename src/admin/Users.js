@@ -417,7 +417,7 @@ function PersonFields({ value: v, onChange, fe, withId = false, withPassword = f
       {f('first_name', 'First name', { required: true })}
       {f('last_name', 'Last name')}
       {f('email', 'Work e-mail', { required: true, help: 'They sign in with it; sign-in codes go here.' })}
-      {f('mobile', 'Mobile', { help: '10 digits' })}
+      {f('mobile', 'Mobile', { help: '10 digits', type: 'tel' })}
       {f('job_position', 'Job title')}
       {f('department', 'Department')}
       {withPassword && f('password', 'First password', { required: true, type: 'password', help: 'At least 10 characters, letters and numbers. Tell them in person; they can change it.' })}

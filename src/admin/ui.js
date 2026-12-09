@@ -155,6 +155,31 @@ export function nextOrder(rows, inGroup = () => true, field = 'sort_order') {
 }
 
 /** One form control. def: { name, label, type: text|textarea|number|bool|select|readonly, options, help, info, error } */
+/** The show / hide password eye (sign-in page and every password box). */
+export function EyeIcon({ open }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {!open && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+/** A password box with the eye button (Show / Hide), as on the sign-in page. */
+function PasswordBox(props) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="a-pw">
+      <input {...props} type={show ? 'text' : 'password'} />
+      <button type="button" className="a-eye" onClick={() => setShow((s) => !s)} disabled={props.disabled}
+        aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show} aria-controls={props.id}>
+        <EyeIcon open={!show} />
+      </button>
+    </span>
+  );
+}
+
 export function Field({ def, value, onChange, disabled }) {
   const id = `f-${def.name}`;
   const common = { id, disabled: disabled || def.type === 'readonly' || def.locked, name: def.name };
@@ -170,9 +195,12 @@ export function Field({ def, value, onChange, disabled }) {
     );
   } else if (def.type === 'textarea') {
     control = <textarea {...common} rows={def.rows || 3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+  } else if (def.type === 'password') {
+    control = <PasswordBox {...common} autoComplete={def.name === 'current_password' ? 'current-password' : 'new-password'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   } else {
-    control = <input type={['number', 'time', 'date', 'password'].includes(def.type) ? def.type : 'text'} step={def.step || 'any'} min={def.min} max={def.max} {...common}
-      {...(def.type === 'password' ? { autoComplete: 'new-password' } : {})} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+    // def.type 'tel': a phone box (phone keypad; the admin's input guard keeps letters out)
+    control = <input type={['number', 'time', 'date', 'tel'].includes(def.type) ? def.type : 'text'} step={def.step || 'any'} min={def.min} max={def.max} {...common}
+      {...(def.type === 'tel' ? { inputMode: 'tel', autoComplete: 'off' } : {})} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
   }
   return (
     <label className={`a-field${def.type === 'bool' ? ' a-check' : ''}${def.wide ? ' a-wide' : ''}${def.error ? ' a-err' : ''}`} htmlFor={id}>
@@ -537,4 +565,15 @@ export function Need({ section, action = 'view', commerce = false, children }) {
     return <section><h1>Commerce is switched off</h1><Notice kind="info">Turn it on in Admin &gt; Settings &gt; Switches (Turn on).</Notice></section>;
   }
   return children;
+}
+
+/**
+ * True once `value` differs from what it was when `ready` first became true (a drawer's form as it opened, defaults
+ * included). Drives Drawer `dirty`, so an untouched new form closes at once instead of asking "Discard unsaved changes?".
+ */
+export function useChangedSince(value, ready = true) {
+  const base = useRef(null);
+  const json = JSON.stringify(value);
+  if (ready && base.current === null) base.current = json;
+  return base.current !== null && json !== base.current;
 }
