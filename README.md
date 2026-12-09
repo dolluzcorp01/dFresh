@@ -61,7 +61,7 @@ Phase task files are in `docs/claude-tasks/` (finished ones in `docs/claude-task
 - `media/` - served at `/media`, rebuilt from `assets/` (ignored by git; production media comes from the admin)
 - `private/brochures/` - brochure PDFs, never public, never committed
 - `database/` - schema, seed, and later `migrations/`
-- `docs/` - spec, task phases, reference preview; `docs/kit/` has the kit's kickoff notes
+- `docs/` - spec, business rules, menu guide and the approved look (reference previews)
 - `deploy/` - droplet setup: `DEPLOY.md` (steps, server .env checklist, every `<DOMAIN>` placeholder), nginx, pm2, backup
 
 Health check: `GET http://localhost:4012/api/dfresh/health`
